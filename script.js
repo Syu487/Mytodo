@@ -57,6 +57,7 @@ window.addEventListener('pointerdown', (e) => {
 
 // =========================================================
 // BGM再生エンジン（4パターン切り替え対応）
+// 停止中のボタン表示：「♪ ON」 / 再生中のボタン表示：「♪ OFF」
 // =========================================================
 const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
 const bgmModeSelect = document.getElementById('bgm-mode-select');
@@ -175,10 +176,12 @@ function stopCurrentSound() {
 function updateBgmButtonUI() {
   if (!bgmToggleBtn) return;
   if (isBgmPlaying) {
-    bgmToggleBtn.textContent = '♪ ON';
+    // 音楽が流れているときは、止めるための「♪ OFF」を表示
+    bgmToggleBtn.textContent = '♪ OFF';
     bgmToggleBtn.classList.add('playing');
   } else {
-    bgmToggleBtn.textContent = '♪ OFF';
+    // 音楽が止まっているときは、流すための「♪ ON」を表示
+    bgmToggleBtn.textContent = '♪ ON';
     bgmToggleBtn.classList.remove('playing');
   }
 }

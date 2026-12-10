@@ -43,6 +43,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -50,6 +51,7 @@ body {
 h1 {
   font-size: 22px;
   margin: 0;
+  white-space: nowrap;
 }
 
 h2 {
@@ -61,6 +63,7 @@ h2 {
   margin-left: auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
 }
@@ -70,6 +73,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 [hidden] {
@@ -77,6 +81,9 @@ h2 {
 }
 
 .auth-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 34px;
   padding: 0 14px;
   font-size: 12px;
@@ -84,6 +91,7 @@ h2 {
   border-radius: 6px;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.15s;
 }
 
@@ -91,6 +99,7 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .bgm-select {
@@ -120,6 +129,7 @@ h2 {
   background: #e0f2fe;
 }
 
+/* 再生中（表示は♪ OFF）のボタン色 */
 .bgm-btn.playing {
   background: #0284c7 !important;
   color: #ffffff !important;
@@ -138,15 +148,14 @@ h2 {
 }
 
 .logout-btn {
-  background: #ffffff;
-  color: var(--text-muted);
-  border: 1px solid #d1d5db;
+  background: #fff5f5;
+  color: #dc2626;
+  border: 1px solid #fecaca;
 }
 
 .logout-btn:hover {
-  color: var(--danger);
-  border-color: #fecaca;
   background: #fee2e2;
+  border-color: #fca5a5;
 }
 
 /* 右上のユーザーアイコン＆名前チップ */
@@ -160,6 +169,7 @@ h2 {
   border: 1px solid #d1d5db;
   border-radius: 999px;
   cursor: pointer;
+  flex-shrink: 0;
   transition: all 0.15s;
 }
 
@@ -181,7 +191,7 @@ h2 {
   font-size: 13px;
   font-weight: 700;
   color: var(--text-main);
-  max-width: 140px;
+  max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
