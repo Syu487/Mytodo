@@ -10,7 +10,7 @@
 <body>
   <main class="app">
     <header class="app-header">
-      <img class="app-icon" src="image/notebook.svg" alt="メモ帳">
+      <img class="app-icon" src="image/icon.png" alt="メモ帳">
       <h1>ToDo</h1>
     </header>
 
@@ -20,12 +20,20 @@
           <label for="todo-input">やること <span class="badge-required">必須</span></label>
           <input id="todo-input" type="text" placeholder="例：レポートを提出する" maxlength="100" required>
         </div>
+        <div class="input-field priority-field">
+          <label for="todo-priority">優先度</label>
+          <select id="todo-priority">
+            <option value="high">高</option>
+            <option value="medium" selected>中</option>
+            <option value="low">低</option>
+          </select>
+        </div>
         <div class="input-field date-field">
           <label for="todo-date">締切日</label>
           <input id="todo-date" type="date">
         </div>
       </div>
-      <button type="submit" class="add-button">タスクを追加</button>
+      <button type="submit" class="add-button">追加</button>
     </form>
 
     <section class="todo-section" aria-labelledby="todo-heading">
@@ -35,15 +43,29 @@
           <span id="task-count" class="task-count">残り 0件</span>
         </div>
 
-        <div class="filter-tabs" role="tablist" aria-label="表示フィルター">
-          <button type="button" class="filter-btn active" data-filter="all">すべて</button>
-          <button type="button" class="filter-btn" data-filter="active">未完了</button>
-          <button type="button" class="filter-btn" data-filter="completed">完了済み</button>
+        <div class="controls-group">
+          <select id="sort-select" class="sort-select" aria-label="並び替え">
+            <option value="newest">新しい順</option>
+            <option value="due">締切日が近い順</option>
+            <option value="priority">優先度が高い順</option>
+          </select>
+
+          <div class="filter-tabs" role="tablist" aria-label="表示フィルター">
+            <button type="button" class="filter-btn active" data-filter="all">すべて</button>
+            <button type="button" class="filter-btn" data-filter="active">未完了</button>
+            <button type="button" class="filter-btn" data-filter="completed">完了済み</button>
+          </div>
         </div>
       </div>
 
       <ul id="todo-list" class="todo-list"></ul>
       <p id="empty-message" class="empty-message">表示するToDoはありません。</p>
+
+      <div class="bulk-actions">
+        <button type="button" id="clear-completed-btn" class="clear-completed-btn" hidden>
+          完了済みをまとめて削除
+        </button>
+      </div>
     </section>
 
     <footer>データはこのブラウザに保存されます。</footer>
