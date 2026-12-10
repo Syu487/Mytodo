@@ -30,6 +30,32 @@ let currentUser = null;
 let unsubscribeSnapshot = null;
 
 // =========================================================
+// クリックした場所から音符がほわほわ浮かぶエフェクト
+// =========================================================
+const NOTE_SYMBOLS = ['♪', '♫', '♩', '♬'];
+const NOTE_COLORS = ['#2563eb', '#0284c7', '#059669', '#7c3aed'];
+
+function spawnFloatingNote(x, y) {
+  const note = document.createElement('span');
+  note.className = 'floating-note';
+  note.textContent = NOTE_SYMBOLS[Math.floor(Math.random() * NOTE_SYMBOLS.length)];
+  note.style.color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
+  note.style.left = `${x}px`;
+  note.style.top = `${y}px`;
+  const driftX = (Math.random() - 0.5) * 44;
+  note.style.setProperty('--drift-x', `${driftX}px`);
+
+  document.body.appendChild(note);
+  setTimeout(() => {
+    note.remove();
+  }, 1200);
+}
+
+window.addEventListener('pointerdown', (e) => {
+  spawnFloatingNote(e.clientX, e.clientY);
+}, { passive: true });
+
+// =========================================================
 // BGM再生エンジン（4パターン切り替え対応）
 // =========================================================
 const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
@@ -48,24 +74,24 @@ const MUSICBOX_NOTES = [
 ];
 
 const PIANO_CHORDS = [
-  [261.63, 329.63, 392.00, 493.88], // Cmaj7
-  [220.00, 261.63, 329.63, 392.00], // Am7
-  [174.61, 220.00, 261.63, 329.63], // Fmaj7
-  [196.00, 246.94, 293.66, 349.23]  // G7
+  [261.63, 329.63, 392.00, 493.88],
+  [220.00, 261.63, 329.63, 392.00],
+  [174.61, 220.00, 261.63, 329.63],
+  [196.00, 246.94, 293.66, 349.23]
 ];
 
-function ensureAudioContext() {
+async function ensureAudioContext() {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     audioCtx = new AudioContextClass();
   }
   if (audioCtx.state === 'suspended') {
-    audioCtx.resume();
+    await audioCtx.resume();
   }
 }
 
-function playTone(freq, type = 'sine', peakGain = 0.035, duration = 1.4) {
-  if (!audioCtx) return;
+function playTone(freq, type = 'sine', peakGain = 0.06, duration = 1.4) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
   const now = audioCtx.currentTime;
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
@@ -74,7 +100,7 @@ function playTone(freq, type = 'sine', peakGain = 0.035, duration = 1.4) {
   osc.frequency.setValueAtTime(freq, now);
 
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.08);
+  gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.06);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
   osc.connect(gain);
@@ -84,7 +110,7 @@ function playTone(freq, type = 'sine', peakGain = 0.035, duration = 1.4) {
 }
 
 function startAmbientNoise(mode) {
-  ensureAudioContext();
+  if (!audioCtx || audioCtx.state !== 'running') return;
   const bufferSize = audioCtx.sampleRate * 3;
   const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
   const data = buffer.getChannelData(0);
@@ -103,19 +129,19 @@ function startAmbientNoise(mode) {
     filter.type = 'bandpass';
     filter.frequency.value = 900;
     filter.Q.value = 0.6;
-    gain.gain.value = 0.045;
+    gain.gain.value = 0.07;
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(audioCtx.destination);
   } else {
     filter.type = 'lowpass';
     filter.frequency.value = 380;
-    gain.gain.value = 0.04;
+    gain.gain.value = 0.06;
 
     const lfo = audioCtx.createOscillator();
     const lfoGain = audioCtx.createGain();
     lfo.frequency.value = 0.14;
-    lfoGain.gain.value = 0.032;
+    lfoGain.gain.value = 0.045;
 
     lfo.connect(lfoGain);
     lfoGain.connect(gain.gain);
@@ -132,8 +158,10 @@ function startAmbientNoise(mode) {
 }
 
 function stopCurrentSound() {
-  clearInterval(bgmTimer);
-  bgmTimer = null;
+  if (bgmTimer) {
+    clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
   if (activeNoiseNode) {
     try {
       if (activeNoiseNode._lfo) activeNoiseNode._lfo.stop();
@@ -144,13 +172,24 @@ function stopCurrentSound() {
   }
 }
 
-function startBgm() {
-  ensureAudioContext();
-  stopCurrentSound();
+function updateBgmButtonUI() {
+  if (!bgmToggleBtn) return;
+  if (isBgmPlaying) {
+    bgmToggleBtn.textContent = '♪ ON';
+    bgmToggleBtn.classList.add('playing');
+  } else {
+    bgmToggleBtn.textContent = '♪ OFF';
+    bgmToggleBtn.classList.remove('playing');
+  }
+}
 
+async function startBgm() {
+  stopCurrentSound();
   isBgmPlaying = true;
-  bgmToggleBtn.textContent = '♪ ON';
-  bgmToggleBtn.classList.add('playing');
+  updateBgmButtonUI();
+
+  await ensureAudioContext();
+  if (!isBgmPlaying) return;
 
   const mode = bgmModeSelect ? bgmModeSelect.value : 'musicbox';
 
@@ -161,7 +200,7 @@ function startBgm() {
       if (!isBgmPlaying) return;
       const chord = PIANO_CHORDS[stepIndex % PIANO_CHORDS.length];
       chord.forEach((freq, idx) => {
-        setTimeout(() => playTone(freq, 'triangle', 0.022, 2.6), idx * 90);
+        setTimeout(() => playTone(freq, 'triangle', 0.045, 2.6), idx * 90);
       });
       stepIndex++;
     };
@@ -170,7 +209,7 @@ function startBgm() {
   } else {
     const playNote = () => {
       if (!isBgmPlaying) return;
-      playTone(MUSICBOX_NOTES[stepIndex % MUSICBOX_NOTES.length], 'sine', 0.035, 1.4);
+      playTone(MUSICBOX_NOTES[stepIndex % MUSICBOX_NOTES.length], 'sine', 0.06, 1.4);
       stepIndex++;
     };
     playNote();
@@ -181,8 +220,7 @@ function startBgm() {
 function stopBgm() {
   isBgmPlaying = false;
   stopCurrentSound();
-  bgmToggleBtn.textContent = '♪ OFF';
-  bgmToggleBtn.classList.remove('playing');
+  updateBgmButtonUI();
 }
 
 if (bgmToggleBtn) {
@@ -202,28 +240,6 @@ if (bgmModeSelect) {
     }
   });
 }
-
-// =========================================================
-// クリックした場所から音符がほわほわ浮かぶエフェクト
-// =========================================================
-const NOTE_SYMBOLS = ['♪', '♫', '♩', '♬'];
-const NOTE_COLORS = ['#2563eb', '#0284c7', '#059669', '#7c3aed'];
-
-document.addEventListener('click', (e) => {
-  const note = document.createElement('span');
-  note.className = 'floating-note';
-  note.textContent = NOTE_SYMBOLS[Math.floor(Math.random() * NOTE_SYMBOLS.length)];
-  note.style.color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
-  note.style.left = `${e.clientX}px`;
-  note.style.top = `${e.clientY}px`;
-  const driftX = (Math.random() - 0.5) * 44;
-  note.style.setProperty('--drift-x', `${driftX}px`);
-
-  document.body.appendChild(note);
-  note.addEventListener('animationend', () => {
-    note.remove();
-  });
-});
 
 // =========================================================
 // メインタブ切り替え管理
@@ -353,10 +369,10 @@ previewAvatarEl.src = DEFAULT_AVATAR_SVG;
 userAvatarEl.onerror = () => { userAvatarEl.src = DEFAULT_AVATAR_SVG; };
 previewAvatarEl.onerror = () => { previewAvatarEl.src = DEFAULT_AVATAR_SVG; };
 
-function resetAuthUI() {
-  loggedOutView.hidden = false;
-  loggedInView.hidden = true;
-  profileEditor.hidden = true;
+function showLoggedOutState() {
+  loggedOutView.style.display = 'flex';
+  loggedInView.style.display = 'none';
+  profileEditor.style.display = 'none';
   userProfile = { displayName: '', avatarUrl: '' };
   pendingAvatarDataUrl = '';
   userNameEl.textContent = 'ユーザー';
@@ -365,9 +381,16 @@ function resetAuthUI() {
   storageStatusEl.textContent = '未ログイン（このブラウザに一時保存中・ログインするとクラウド同期されます）';
 }
 
+function showLoggedInState() {
+  loggedOutView.style.display = 'none';
+  loggedInView.style.display = 'flex';
+  updateProfileUI();
+  storageStatusEl.textContent = '☁️ クラウド同期中（他の端末からも同じデータが見られます）';
+}
+
 function updateProfileUI() {
   if (!currentUser) {
-    resetAuthUI();
+    showLoggedOutState();
     return;
   }
   const nameToShow = userProfile.displayName || currentUser.displayName || currentUser.email || 'ユーザー';
@@ -405,12 +428,17 @@ function resizeAvatarImage(file) {
 if (openProfileBtn) {
   openProfileBtn.addEventListener('click', () => {
     if (!currentUser) return;
-    const currentName = userProfile.displayName || currentUser.displayName || '';
-    const currentAvatar = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
-    editDisplayNameInput.value = currentName;
-    previewAvatarEl.src = currentAvatar;
-    pendingAvatarDataUrl = userProfile.avatarUrl || '';
-    profileEditor.hidden = !profileEditor.hidden;
+    const isClosed = profileEditor.style.display === 'none' || profileEditor.style.display === '';
+    if (isClosed) {
+      const currentName = userProfile.displayName || currentUser.displayName || '';
+      const currentAvatar = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
+      editDisplayNameInput.value = currentName;
+      previewAvatarEl.src = currentAvatar;
+      pendingAvatarDataUrl = userProfile.avatarUrl || '';
+      profileEditor.style.display = 'block';
+    } else {
+      profileEditor.style.display = 'none';
+    }
   });
 }
 
@@ -438,13 +466,13 @@ if (saveProfileBtn) {
     }
     updateProfileUI();
     persistAllData();
-    profileEditor.hidden = true;
+    profileEditor.style.display = 'none';
   });
 }
 
 if (cancelProfileBtn) {
   cancelProfileBtn.addEventListener('click', () => {
-    profileEditor.hidden = true;
+    profileEditor.style.display = 'none';
   });
 }
 
@@ -468,7 +496,7 @@ if (logoutBtn) {
         unsubscribeSnapshot = null;
       }
       currentUser = null;
-      resetAuthUI();
+      showLoggedOutState();
       await signOut(auth);
     } catch (err) {
       alert('ログアウトに失敗しました: ' + err.message);
@@ -484,14 +512,11 @@ onAuthStateChanged(auth, (user) => {
   }
 
   if (user) {
-    loggedOutView.hidden = true;
-    loggedInView.hidden = false;
     userProfile = {
       displayName: user.displayName || '',
       avatarUrl: user.photoURL || ''
     };
-    updateProfileUI();
-    storageStatusEl.textContent = '☁️ クラウド同期中（他の端末からも同じデータが見られます）';
+    showLoggedInState();
 
     const userDocRef = doc(db, 'users', user.uid);
     unsubscribeSnapshot = onSnapshot(userDocRef, (snap) => {
@@ -521,7 +546,7 @@ onAuthStateChanged(auth, (user) => {
       }
     });
   } else {
-    resetAuthUI();
+    showLoggedOutState();
   }
 });
 
