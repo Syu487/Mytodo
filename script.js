@@ -7,12 +7,15 @@ const tabPanels = document.querySelectorAll('.tab-panel');
 mainTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
     const target = tab.dataset.tab;
-    mainTabs.forEach(t => t.classList.remove('active'));
-    tab.classList.add('active');
+
+    mainTabs.forEach((t) => {
+      const isSelected = t === tab;
+      t.classList.toggle('active', isSelected);
+      t.setAttribute('aria-selected', String(isSelected));
+    });
 
     tabPanels.forEach((panel) => {
       const isTarget = panel.id === `tab-${target}`;
-      panel.hidden = !isTarget;
       panel.classList.toggle('active', isTarget);
     });
 
@@ -33,6 +36,7 @@ const dateInput = document.getElementById('todo-date');
 const todoList = document.getElementById('todo-list');
 const emptyMessage = document.getElementById('empty-message');
 const taskCount = document.getElementById('task-count');
+const navTodoBadge = document.getElementById('nav-todo-badge');
 const sortSelect = document.getElementById('sort-select');
 const filterButtons = document.querySelectorAll('.filter-btn');
 const clearCompletedBtn = document.getElementById('clear-completed-btn');
@@ -145,6 +149,9 @@ function renderTodos() {
   const remainingCount = todos.filter(t => !t.completed).length;
   const completedCount = todos.length - remainingCount;
   taskCount.textContent = `残り ${remainingCount}件 / 全 ${todos.length}件`;
+  if (navTodoBadge) {
+    navTodoBadge.textContent = String(remainingCount);
+  }
   clearCompletedBtn.hidden = completedCount === 0;
 
   let displayTodos = todos.filter((todo) => {
@@ -243,7 +250,6 @@ let selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
 
 renderScopes();
 
-// 画像をブラウザ保存用にリサイズ圧縮する関数
 function compressImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -427,7 +433,6 @@ gradeForm.addEventListener('submit', (e) => {
 
   localStorage.setItem(GRADE_KEY, JSON.stringify(grades));
 
-  // テスト名は連続入力しやすいよう残し、数値だけリセット
   gradeSubjectInput.value = '';
   gradeScoreInput.value = '';
   gradeAvgInput.value = '';
@@ -452,7 +457,6 @@ function renderGrades() {
   gradeEmpty.hidden = true;
   gradeTable.hidden = false;
 
-  // 教科フィルターチップの生成
   const subjects = ['ALL', ...new Set(grades.map(g => g.subject))];
   if (!subjects.includes(selectedSubject)) selectedSubject = 'ALL';
 
@@ -472,7 +476,6 @@ function renderGrades() {
     ? grades
     : grades.filter(g => g.subject === selectedSubject);
 
-  // テーブル描画
   for (const g of filtered) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
@@ -501,7 +504,6 @@ function renderGrades() {
     gradeTbody.append(tr);
   }
 
-  // 特定教科が選ばれているときだけ推移グラフを描画
   if (selectedSubject !== 'ALL' && filtered.length > 0 && typeof Chart !== 'undefined') {
     chartContainer.hidden = false;
     const labels = filtered.map(g => g.exam);

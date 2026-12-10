@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>学習・ToDo管理</title>
+  <title>学習＆ToDo管理</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="script.js" defer></script>
@@ -16,18 +16,28 @@
         <h1>学習＆ToDo管理</h1>
       </div>
 
-      <!-- メイン切り替えタブ -->
+      <!-- デザイン改良版メインタブ -->
       <nav class="main-tabs" role="tablist" aria-label="画面切り替え">
-        <button type="button" class="main-tab active" data-tab="todo">ToDo</button>
-        <button type="button" class="main-tab" data-tab="scope">テスト範囲表</button>
-        <button type="button" class="main-tab" data-tab="grades">成績の推移</button>
+        <button type="button" class="main-tab active" data-tab="todo" role="tab" aria-selected="true">
+          <span class="tab-icon">✅</span>
+          <span class="tab-label">ToDo</span>
+          <span id="nav-todo-badge" class="tab-badge">0</span>
+        </button>
+        <button type="button" class="main-tab" data-tab="scope" role="tab" aria-selected="false">
+          <span class="tab-icon">📄</span>
+          <span class="tab-label">テスト範囲表</span>
+        </button>
+        <button type="button" class="main-tab" data-tab="grades" role="tab" aria-selected="false">
+          <span class="tab-icon">📈</span>
+          <span class="tab-label">成績の推移</span>
+        </button>
       </nav>
     </header>
 
     <!-- =====================================
          タブ1：ToDoリスト
          ===================================== -->
-    <div id="tab-todo" class="tab-panel active">
+    <div id="tab-todo" class="tab-panel active" role="tabpanel">
       <form id="todo-form" class="card-form">
         <div class="input-group">
           <div class="input-field main-field">
@@ -86,7 +96,7 @@
     <!-- =====================================
          タブ2：テスト範囲表
          ===================================== -->
-    <div id="tab-scope" class="tab-panel" hidden>
+    <div id="tab-scope" class="tab-panel" role="tabpanel">
       <form id="scope-form" class="card-form">
         <div class="input-group">
           <div class="input-field main-field">
@@ -95,4 +105,98 @@
           </div>
           <div class="input-field file-field">
             <label for="scope-file">範囲表ファイル（画像 / PDF） <span class="badge-required">必須</span></label>
-            <input id="scope-file" type="file" accept="image
+            <input id="scope-file" type="file" accept="image/*,application/pdf" required>
+          </div>
+        </div>
+        <button type="submit" class="primary-button">アップロード</button>
+      </form>
+
+      <section class="scope-section">
+        <div class="section-header">
+          <h2>保存済みの範囲表</h2>
+          <select id="scope-select" class="sort-select" aria-label="表示する範囲表を選択"></select>
+        </div>
+
+        <div id="scope-viewer" class="scope-viewer">
+          <p class="empty-message">範囲表はまだアップロードされていません。</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- =====================================
+         タブ3：成績の推移
+         ===================================== -->
+    <div id="tab-grades" class="tab-panel" role="tabpanel">
+      <form id="grade-form" class="card-form grade-form-layout">
+        <div class="grade-grid">
+          <div class="input-field">
+            <label for="grade-exam">テスト名 <span class="badge-required">必須</span></label>
+            <input id="grade-exam" type="text" placeholder="例：1学期中間" maxlength="30" required>
+          </div>
+          <div class="input-field">
+            <label for="grade-subject">教科 <span class="badge-required">必須</span></label>
+            <input id="grade-subject" type="text" list="subject-presets" placeholder="例：数学" maxlength="20" required>
+            <datalist id="subject-presets">
+              <option value="英語">
+              <option value="数学">
+              <option value="国語">
+              <option value="理科">
+              <option value="社会">
+            </datalist>
+          </div>
+          <div class="input-field">
+            <label for="grade-score">点数 <span class="badge-required">必須</span></label>
+            <input id="grade-score" type="number" min="0" max="1000" step="0.1" placeholder="85" required>
+          </div>
+          <div class="input-field">
+            <label for="grade-avg">平均点</label>
+            <input id="grade-avg" type="number" min="0" max="1000" step="0.1" placeholder="64.5">
+          </div>
+          <div class="input-field">
+            <label for="grade-deviation">偏差値</label>
+            <input id="grade-deviation" type="number" min="0" max="100" step="0.1" placeholder="61.2">
+          </div>
+          <div class="input-field">
+            <label for="grade-rank">順位</label>
+            <input id="grade-rank" type="number" min="1" max="10000" placeholder="12">
+          </div>
+        </div>
+        <button type="submit" class="primary-button full-btn">成績を記録する</button>
+      </form>
+
+      <section class="grades-section">
+        <div class="section-header">
+          <h2>教科別の推移</h2>
+          <div id="subject-filter-bar" class="subject-filter-bar"></div>
+        </div>
+
+        <!-- グラフ表示エリア -->
+        <div id="chart-container" class="chart-container" hidden>
+          <canvas id="grade-chart"></canvas>
+        </div>
+
+        <!-- 成績一覧テーブル -->
+        <div class="table-wrapper">
+          <table class="grade-table" id="grade-table" hidden>
+            <thead>
+              <tr>
+                <th>テスト名</th>
+                <th>教科</th>
+                <th>点数</th>
+                <th>平均点</th>
+                <th>偏差値</th>
+                <th>順位</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="grade-tbody"></tbody>
+          </table>
+        </div>
+        <p id="grade-empty" class="empty-message">成績データはまだ登録されていません。</p>
+      </section>
+    </div>
+
+    <footer>データはこのブラウザに保存されます。</footer>
+  </main>
+</body>
+</html>
