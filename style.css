@@ -32,7 +32,7 @@ body {
 }
 
 /* =========================================
-   ヘッダー・右上BGM・ログイン・プロフィールUI
+   ヘッダー・右上通知・BGM・ログイン・プロフィールUI
    ========================================= */
 .app-header {
   margin-bottom: 24px;
@@ -85,7 +85,7 @@ h2 {
   align-items: center;
   justify-content: center;
   height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   font-size: 12px;
   font-weight: 600;
   border-radius: 6px;
@@ -93,6 +93,22 @@ h2 {
   white-space: nowrap;
   flex-shrink: 0;
   transition: all 0.15s;
+}
+
+.notify-btn {
+  background: #fefce8;
+  color: #a16207;
+  border: 1px solid #fde047;
+}
+
+.notify-btn:hover {
+  background: #fef9c3;
+}
+
+.notify-btn.enabled {
+  background: #eab308;
+  color: #ffffff;
+  border-color: #ca8a04;
 }
 
 .bgm-controls {
@@ -122,14 +138,13 @@ h2 {
   background: #f0f9ff;
   color: #0369a1;
   border: 1px solid #bae6fd;
-  min-width: 68px;
+  min-width: 64px;
 }
 
 .bgm-btn:hover {
   background: #e0f2fe;
 }
 
-/* 再生中（表示は♪ OFF）のボタン色 */
 .bgm-btn.playing {
   background: #0284c7 !important;
   color: #ffffff !important;
@@ -267,6 +282,80 @@ h2 {
 .profile-editor-actions {
   display: flex;
   gap: 8px;
+}
+
+/* 締切1週間前リマインダーバナー */
+.deadline-banner {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-left: 5px solid #f59e0b;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+}
+
+.deadline-banner.urgent {
+  background: #fef2f2;
+  border-color: #fecaca;
+  border-left-color: #dc2626;
+}
+
+.deadline-banner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: #92400e;
+  margin-bottom: 8px;
+}
+
+.deadline-banner.urgent .deadline-banner-header {
+  color: #991b1b;
+}
+
+.deadline-banner-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.deadline-banner-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  background: rgba(255, 255, 255, 0.75);
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.deadline-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.deadline-tag.overdue {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.deadline-tag.tomorrow {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.deadline-tag.week {
+  background: #fef3c7;
+  color: #b45309;
 }
 
 /* クリック時のほわほわ音符エフェクト */
@@ -612,6 +701,12 @@ h2 {
   border-radius: 4px;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.todo-due.soon {
+  color: #b45309;
+  background: #fef3c7;
+  font-weight: 600;
 }
 
 .todo-due.overdue {

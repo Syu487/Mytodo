@@ -176,11 +176,9 @@ function stopCurrentSound() {
 function updateBgmButtonUI() {
   if (!bgmToggleBtn) return;
   if (isBgmPlaying) {
-    // 音楽が流れているときは、止めるための「♪ OFF」を表示
     bgmToggleBtn.textContent = '♪ OFF';
     bgmToggleBtn.classList.add('playing');
   } else {
-    // 音楽が止まっているときは、流すための「♪ ON」を表示
     bgmToggleBtn.textContent = '♪ ON';
     bgmToggleBtn.classList.remove('playing');
   }
@@ -282,6 +280,9 @@ function loadLocalData(key, fallback = []) {
 const TODO_KEY = 'class-todo-items-v1';
 const SCOPE_KEY = 'class-todo-scopes-v1';
 const EXAM_KEY = 'class-todo-exams-v3';
+const NOTIFY_ENABLED_KEY = 'class-todo-notify-enabled-v1';
+const NOTIFIED_LOG_KEY = 'class-todo-notified-log-v1';
+
 const DEFAULT_SUBJECTS = [
   '現国', '言文', '数学', '物理', '生物', '化学',
   '歴史', '地理', '公共', 'EC', '論表', '情報', '保健', '家庭'
@@ -343,6 +344,182 @@ function persistAllData() {
       console.error('クラウド保存エラー:', err);
     }
   }, 400);
+}
+
+// =========================================================
+// 締切計算＆通知機能
+// ・ブラウザ通知：締切1日前（明日）・当日・期限切れのとき
+// ・サイト内バナー：締切1週間前（残り7日以内）・期限切れのとき
+// =========================================================
+const notifyToggleBtn = document.getElementById('notify-toggle-btn');
+const deadlineBanner = document.getElementById('deadline-banner');
+
+function getDaysUntilDue(dueDateStr) {
+  if (!dueDateStr) return null;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [y, m, d] = dueDateStr.split('-').map(Number);
+  const dueMidnight = new Date(y, m - 1, d);
+  return Math.round((dueMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+}
+
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function isNotifyEnabled() {
+  return (
+    'Notification' in window &&
+    Notification.permission === 'granted' &&
+    localStorage.getItem(NOTIFY_ENABLED_KEY) === 'true'
+  );
+}
+
+function updateNotifyButtonUI() {
+  if (!notifyToggleBtn) return;
+  if (!('Notification' in window)) {
+    notifyToggleBtn.style.display = 'none';
+    return;
+  }
+  if (isNotifyEnabled()) {
+    notifyToggleBtn.textContent = '🔔 通知ON';
+    notifyToggleBtn.classList.add('enabled');
+  } else {
+    notifyToggleBtn.textContent = '🔔 通知OFF';
+    notifyToggleBtn.classList.remove('enabled');
+  }
+}
+
+if (notifyToggleBtn) {
+  updateNotifyButtonUI();
+  notifyToggleBtn.addEventListener('click', async () => {
+    if (!('Notification' in window)) {
+      alert('お使いのブラウザは通知機能に対応していません。');
+      return;
+    }
+
+    if (isNotifyEnabled()) {
+      localStorage.setItem(NOTIFY_ENABLED_KEY, 'false');
+      updateNotifyButtonUI();
+      return;
+    }
+
+    let permission = Notification.permission;
+    if (permission === 'default') {
+      permission = await Notification.requestPermission();
+    }
+
+    if (permission === 'granted') {
+      localStorage.setItem(NOTIFY_ENABLED_KEY, 'true');
+      updateNotifyButtonUI();
+      new Notification('学習＆ToDo管理', {
+        body: '締切1日前のリマインダー通知がオンになりました！'
+      });
+      checkAndSendTomorrowNotifications(true);
+    } else {
+      alert('ブラウザの設定で通知がブロックされています。アドレスバー左の鍵アイコン等から通知を許可してください。');
+    }
+  });
+}
+
+function checkAndSendTomorrowNotifications(forceTest = false) {
+  if (!isNotifyEnabled()) return;
+
+  const todayStr = getTodayDateString();
+  const notifiedLog = loadLocalData(NOTIFIED_LOG_KEY, {});
+  const targets = todos.filter((todo) => {
+    if (todo.completed || !todo.dueDate) return false;
+    const diff = getDaysUntilDue(todo.dueDate);
+    // 締切1日前（diff === 1）、当日（diff === 0）、期限切れ（diff < 0）を通知対象にする
+    return diff !== null && diff <= 1;
+  });
+
+  const newTargets = targets.filter((todo) => {
+    const key = `${todo.id}_${todo.dueDate}_${todayStr}`;
+    return !notifiedLog[key];
+  });
+
+  if (newTargets.length === 0) return;
+
+  for (const todo of newTargets) {
+    const diff = getDaysUntilDue(todo.dueDate);
+    let prefix = '【締切1日前】';
+    if (diff === 0) prefix = '【今日が締切】';
+    if (diff < 0) prefix = '【期限切れ】';
+
+    new Notification(`${prefix} ${todo.text}`, {
+      body: `締切日: ${todo.dueDate}`
+    });
+
+    const key = `${todo.id}_${todo.dueDate}_${todayStr}`;
+    notifiedLog[key] = true;
+  }
+
+  localStorage.setItem(NOTIFIED_LOG_KEY, JSON.stringify(notifiedLog));
+}
+
+function renderDeadlineBanner() {
+  if (!deadlineBanner) return;
+
+  // 締切が1週間前（残り7日以内）または期限切れの未完了タスクを抽出
+  const upcoming = todos
+    .filter((todo) => {
+      if (todo.completed || !todo.dueDate) return false;
+      const diff = getDaysUntilDue(todo.dueDate);
+      return diff !== null && diff <= 7;
+    })
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+
+  if (upcoming.length === 0) {
+    deadlineBanner.style.display = 'none';
+    deadlineBanner.replaceChildren();
+    return;
+  }
+
+  const hasUrgent = upcoming.some((t) => getDaysUntilDue(t.dueDate) <= 1);
+  deadlineBanner.className = 'deadline-banner' + (hasUrgent ? ' urgent' : '');
+  deadlineBanner.style.display = 'block';
+  deadlineBanner.replaceChildren();
+
+  const header = document.createElement('div');
+  header.className = 'deadline-banner-header';
+  header.textContent = `⏰ 締切が近いタスク（1週間以内）が ${upcoming.length}件 あります`;
+
+  const list = document.createElement('ul');
+  list.className = 'deadline-banner-list';
+
+  for (const todo of upcoming) {
+    const diff = getDaysUntilDue(todo.dueDate);
+    const li = document.createElement('li');
+    li.className = 'deadline-banner-item';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = `・${todo.text}（${todo.dueDate}）`;
+
+    const tag = document.createElement('span');
+    if (diff < 0) {
+      tag.className = 'deadline-tag overdue';
+      tag.textContent = `${Math.abs(diff)}日オーバー`;
+    } else if (diff === 0) {
+      tag.className = 'deadline-tag overdue';
+      tag.textContent = '今日まで！';
+    } else if (diff === 1) {
+      tag.className = 'deadline-tag tomorrow';
+      tag.textContent = 'あと1日（明日）';
+    } else {
+      tag.className = 'deadline-tag week';
+      tag.textContent = `あと${diff}日`;
+    }
+
+    li.append(nameSpan, tag);
+    list.append(li);
+  }
+
+  deadlineBanner.append(header, list);
 }
 
 // =========================================================
@@ -619,12 +796,6 @@ clearCompletedBtn.addEventListener('click', () => {
   }
 });
 
-function isOverdue(dueDate, completed) {
-  if (!dueDate || completed) return false;
-  const today = new Date().toISOString().split('T')[0];
-  return dueDate < today;
-}
-
 function startEditing(todo, contentElement, textElement) {
   const editInput = document.createElement('input');
   editInput.type = 'text';
@@ -656,6 +827,9 @@ function startEditing(todo, contentElement, textElement) {
 }
 
 function renderTodos() {
+  renderDeadlineBanner();
+  checkAndSendTomorrowNotifications();
+
   todoList.replaceChildren();
 
   const remainingCount = todos.filter(t => !t.completed).length;
@@ -712,9 +886,18 @@ function renderTodos() {
 
     if (todo.dueDate) {
       const due = document.createElement('span');
-      const overdue = isOverdue(todo.dueDate, todo.completed);
-      due.className = 'todo-due' + (overdue ? ' overdue' : '');
-      due.textContent = `期限: ${todo.dueDate}${overdue ? '（期限切れ）' : ''}`;
+      const diff = getDaysUntilDue(todo.dueDate);
+      const overdue = !todo.completed && diff !== null && diff < 0;
+      const soon = !todo.completed && diff !== null && diff >= 0 && diff <= 7;
+
+      due.className = 'todo-due' + (overdue ? ' overdue' : (soon ? ' soon' : ''));
+      let suffix = '';
+      if (overdue) suffix = '（期限切れ）';
+      else if (!todo.completed && diff === 0) suffix = '（今日まで）';
+      else if (!todo.completed && diff === 1) suffix = '（明日まで）';
+      else if (soon) suffix = `（あと${diff}日）`;
+
+      due.textContent = `期限: ${todo.dueDate}${suffix}`;
       content.append(due);
     }
 
@@ -746,6 +929,12 @@ function renderTodos() {
 
   emptyMessage.hidden = displayTodos.length > 0;
 }
+
+// 1時間ごとに日付跨ぎをチェックして通知・バナーを自動更新
+setInterval(() => {
+  renderDeadlineBanner();
+  checkAndSendTomorrowNotifications();
+}, 60 * 60 * 1000);
 
 // =========================================================
 // タブ2：テスト範囲表アップロード＆表示

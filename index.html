@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>学習＆ToDo管理</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-  <script type="module" src="script.js?v=3"></script>
+  <script type="module" src="script.js?v=4"></script>
 </head>
 <body>
   <main class="app">
@@ -16,8 +16,12 @@
           <h1>学習＆ToDo管理</h1>
         </div>
 
-        <!-- 右上のBGMボタン＆ログイン・プロフィールエリア -->
+        <!-- 右上の通知ボタン・BGMボタン・ログイン・プロフィールエリア -->
         <div class="auth-bar">
+          <button type="button" id="notify-toggle-btn" class="auth-btn notify-btn" title="締切1日前のブラウザ通知を設定">
+            🔔 通知OFF
+          </button>
+
           <div class="bgm-controls">
             <select id="bgm-mode-select" class="bgm-select" aria-label="BGMの種類">
               <option value="musicbox">✨ オルゴール</option>
@@ -86,6 +90,9 @@
          タブ1：ToDoリスト
          ===================================== -->
     <div id="tab-todo" class="tab-panel active" role="tabpanel">
+      <!-- 締切1週間前からのリマインダーバナー -->
+      <div id="deadline-banner" class="deadline-banner" style="display: none;"></div>
+
       <form id="todo-form" class="card-form">
         <div class="input-group">
           <div class="input-field main-field">
