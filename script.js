@@ -2,7 +2,6 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/fireba
 import {
   getAuth,
   GoogleAuthProvider,
-  GithubAuthProvider,
   signInWithPopup,
   signOut,
   onAuthStateChanged
@@ -73,7 +72,6 @@ const DEFAULT_SUBJECTS = [
   '歴史', '地理', '公共', 'EC', '論表', '情報', '保健', '家庭'
 ];
 
-// デフォルトの丸型SVGアイコン
 const DEFAULT_AVATAR_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#dbeafe"/><circle cx="32" cy="24" r="12" fill="#2563eb"/><path d="M12 56c0-11 9-18 20-18s20 7 20 18" fill="#2563eb"/></svg>'
 );
@@ -133,7 +131,7 @@ function persistAllData() {
 }
 
 // =========================================================
-// ログイン・プロフィール編集（ユーザー名・アイコン変更）
+// Googleログイン・ログアウト＆プロフィール編集
 // =========================================================
 const loggedOutView = document.getElementById('logged-out-view');
 const loggedInView = document.getElementById('logged-in-view');
@@ -149,6 +147,9 @@ const editDisplayNameInput = document.getElementById('edit-display-name');
 const saveProfileBtn = document.getElementById('save-profile-btn');
 const cancelProfileBtn = document.getElementById('cancel-profile-btn');
 
+const loginGoogleBtn = document.getElementById('login-google-btn');
+const logoutBtn = document.getElementById('logout-btn');
+
 let pendingAvatarDataUrl = '';
 
 function updateProfileUI() {
@@ -159,7 +160,6 @@ function updateProfileUI() {
   userAvatarEl.src = avatarToShow;
 }
 
-// アイコン画像を160x160の正方形にリサイズ圧縮
 function resizeAvatarImage(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -186,64 +186,72 @@ function resizeAvatarImage(file) {
   });
 }
 
-openProfileBtn.addEventListener('click', () => {
-  if (!currentUser) return;
-  const currentName = userProfile.displayName || currentUser.displayName || '';
-  const currentAvatar = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
-  editDisplayNameInput.value = currentName;
-  previewAvatarEl.src = currentAvatar;
-  pendingAvatarDataUrl = userProfile.avatarUrl || '';
-  profileEditor.hidden = !profileEditor.hidden;
-});
+if (openProfileBtn) {
+  openProfileBtn.addEventListener('click', () => {
+    if (!currentUser) return;
+    const currentName = userProfile.displayName || currentUser.displayName || '';
+    const currentAvatar = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
+    editDisplayNameInput.value = currentName;
+    previewAvatarEl.src = currentAvatar;
+    pendingAvatarDataUrl = userProfile.avatarUrl || '';
+    profileEditor.hidden = !profileEditor.hidden;
+  });
+}
 
-avatarFileInput.addEventListener('change', async () => {
-  const file = avatarFileInput.files[0];
-  if (!file) return;
-  try {
-    pendingAvatarDataUrl = await resizeAvatarImage(file);
-    previewAvatarEl.src = pendingAvatarDataUrl;
-  } catch {
-    alert('画像の読み込みに失敗しました。');
-  }
-});
+if (avatarFileInput) {
+  avatarFileInput.addEventListener('change', async () => {
+    const file = avatarFileInput.files[0];
+    if (!file) return;
+    try {
+      pendingAvatarDataUrl = await resizeAvatarImage(file);
+      previewAvatarEl.src = pendingAvatarDataUrl;
+    } catch {
+      alert('画像の読み込みに失敗しました。');
+    }
+  });
+}
 
-saveProfileBtn.addEventListener('click', () => {
-  const newName = editDisplayNameInput.value.trim();
-  if (newName) {
-    userProfile.displayName = newName;
-  }
-  if (pendingAvatarDataUrl) {
-    userProfile.avatarUrl = pendingAvatarDataUrl;
-  }
-  updateProfileUI();
-  persistAllData();
-  profileEditor.hidden = true;
-});
+if (saveProfileBtn) {
+  saveProfileBtn.addEventListener('click', () => {
+    const newName = editDisplayNameInput.value.trim();
+    if (newName) {
+      userProfile.displayName = newName;
+    }
+    if (pendingAvatarDataUrl) {
+      userProfile.avatarUrl = pendingAvatarDataUrl;
+    }
+    updateProfileUI();
+    persistAllData();
+    profileEditor.hidden = true;
+  });
+}
 
-cancelProfileBtn.addEventListener('click', () => {
-  profileEditor.hidden = true;
-});
+if (cancelProfileBtn) {
+  cancelProfileBtn.addEventListener('click', () => {
+    profileEditor.hidden = true;
+  });
+}
 
-document.getElementById('login-google-btn').addEventListener('click', async () => {
-  try {
-    await signInWithPopup(auth, new GoogleAuthProvider());
-  } catch (err) {
-    alert('Googleログインに失敗しました: ' + err.message);
-  }
-});
+if (loginGoogleBtn) {
+  loginGoogleBtn.addEventListener('click', async () => {
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (err) {
+      alert('Googleログインに失敗しました: ' + err.message);
+    }
+  });
+}
 
-document.getElementById('login-github-btn').addEventListener('click', async () => {
-  try {
-    await signInWithPopup(auth, new GithubAuthProvider());
-  } catch (err) {
-    alert('GitHubログインに失敗しました: ' + err.message);
-  }
-});
-
-document.getElementById('logout-btn').addEventListener('click', async () => {
-  profileEditor.hidden = true;
-  await signOut(auth);
-});
+if (logoutBtn) {
+  logoutBtn.addEventListener('click', async () => {
+    try {
+      if (profileEditor) profileEditor.hidden = true;
+      await signOut(auth);
+    } catch (err) {
+      alert('ログアウトに失敗しました: ' + err.message);
+    }
+  });
+}
 
 onAuthStateChanged(auth, (user) => {
   currentUser = user;
