@@ -15,20 +15,37 @@
     </header>
 
     <form id="todo-form" class="todo-form">
-      <label for="todo-input">やること</label>
-      <div class="form-row">
-        <input id="todo-input" type="text" maxlength="100" required>
-        <button type="submit">追加</button>
+      <div class="input-group">
+        <div class="input-field main-field">
+          <label for="todo-input">やること <span class="badge-required">必須</span></label>
+          <input id="todo-input" type="text" placeholder="例：レポートを提出する" maxlength="100" required>
+        </div>
+        <div class="input-field date-field">
+          <label for="todo-date">締切日</label>
+          <input id="todo-date" type="date">
+        </div>
       </div>
+      <button type="submit" class="add-button">タスクを追加</button>
     </form>
 
     <section class="todo-section" aria-labelledby="todo-heading">
-      <div class="section-heading">
-        <h2 id="todo-heading">一覧</h2>
+      <div class="section-header">
+        <div class="heading-with-count">
+          <h2 id="todo-heading">一覧</h2>
+          <span id="task-count" class="task-count">残り 0件</span>
+        </div>
+
+        <div class="filter-tabs" role="tablist" aria-label="表示フィルター">
+          <button type="button" class="filter-btn active" data-filter="all">すべて</button>
+          <button type="button" class="filter-btn" data-filter="active">未完了</button>
+          <button type="button" class="filter-btn" data-filter="completed">完了済み</button>
+        </div>
       </div>
+
       <ul id="todo-list" class="todo-list"></ul>
-      <p id="empty-message" class="empty-message">ToDoはありません。</p>
+      <p id="empty-message" class="empty-message">表示するToDoはありません。</p>
     </section>
+
     <footer>データはこのブラウザに保存されます。</footer>
   </main>
 </body>
