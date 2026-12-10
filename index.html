@@ -6,13 +6,51 @@
   <title>学習＆ToDo管理</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-  <script src="script.js" defer></script>
+  <script type="module" src="script.js"></script>
 </head>
 <body>
   <main class="app">
     <header class="app-header">
-      <div class="header-title">
-        <h1>学習＆ToDo管理</h1>
+      <div class="header-top-row">
+        <div class="header-title">
+          <h1>学習＆ToDo管理</h1>
+        </div>
+
+        <!-- カード右上のログイン・プロフィールエリア -->
+        <div class="auth-bar">
+          <div id="logged-out-view" class="auth-buttons">
+            <button type="button" id="login-google-btn" class="auth-btn google-btn">Googleログイン</button>
+            <button type="button" id="login-github-btn" class="auth-btn github-btn">GitHubログイン</button>
+          </div>
+
+          <div id="logged-in-view" class="user-profile-area" hidden>
+            <button type="button" id="open-profile-btn" class="profile-chip" title="クリックして名前・アイコンを変更">
+              <img id="user-avatar" class="user-avatar" src="" alt="アイコン">
+              <span id="user-name" class="user-name">ユーザー</span>
+              <span class="profile-edit-badge">編集</span>
+            </button>
+            <button type="button" id="logout-btn" class="auth-btn logout-btn">ログアウト</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- プロフィール編集パネル（ログイン中にアイコンクリックで開閉） -->
+      <div id="profile-editor" class="profile-editor" hidden>
+        <div class="profile-editor-inner">
+          <div class="avatar-upload-box">
+            <img id="preview-avatar" class="preview-avatar" src="" alt="プレビュー">
+            <label for="avatar-file-input" class="secondary-button small-btn">画像を変更</label>
+            <input id="avatar-file-input" type="file" accept="image/*" hidden>
+          </div>
+          <div class="name-edit-box">
+            <label for="edit-display-name">ユーザーネーム</label>
+            <input id="edit-display-name" type="text" maxlength="20" placeholder="表示名を入力">
+          </div>
+          <div class="profile-editor-actions">
+            <button type="button" id="save-profile-btn" class="primary-button small-btn">保存</button>
+            <button type="button" id="cancel-profile-btn" class="secondary-button small-btn">閉じる</button>
+          </div>
+        </div>
       </div>
 
       <!-- メイン切り替えタブ -->
@@ -123,10 +161,9 @@
     </div>
 
     <!-- =====================================
-         タブ3：成績シート＆推移グラフ（直接編集・全体/教科別対応）
+         タブ3：成績シート＆推移グラフ
          ===================================== -->
     <div id="tab-grades" class="tab-panel" role="tabpanel">
-      <!-- 1. 推移グラフエリア（全体／教科別 × 点数／偏差値） -->
       <section class="chart-card">
         <div class="chart-top-bar">
           <div>
@@ -139,7 +176,6 @@
           </div>
         </div>
 
-        <!-- 全体 or 教科別の切り替えバー -->
         <div id="subject-filter-bar" class="subject-filter-bar"></div>
 
         <div class="chart-canvas-wrap">
@@ -147,7 +183,6 @@
         </div>
       </section>
 
-      <!-- 2. 直接編集できる成績シート -->
       <section class="sheet-section">
         <div class="sheet-header">
           <div id="exam-tabs-bar" class="exam-tabs-bar"></div>
@@ -188,7 +223,7 @@
       </section>
     </div>
 
-    <footer>データはこのブラウザに保存されます。</footer>
+    <footer id="storage-status">未ログイン（このブラウザに一時保存中・ログインするとクラウド同期されます）</footer>
   </main>
 </body>
 </html>

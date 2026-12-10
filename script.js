@@ -1,3 +1,35 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  GithubAuthProvider,
+  signInWithPopup,
+  signOut,
+  onAuthStateChanged
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import {
+  getFirestore,
+  doc,
+  setDoc,
+  onSnapshot
+} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: "AIzaSyATwaSWo67CHrhDVuX-cQGD6mpRXtgnB8k",
+  authDomain: "study-todo-app-605cc.firebaseapp.com",
+  projectId: "study-todo-app-605cc",
+  storageBucket: "study-todo-app-605cc.firebasestorage.app",
+  messagingSenderId: "90454164229",
+  appId: "1:90454164229:web:6d015a83b5ef15cf96ed6c"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+let currentUser = null;
+let unsubscribeSnapshot = null;
+
 // =========================================================
 // メインタブ切り替え管理
 // =========================================================
@@ -7,32 +39,21 @@ const tabPanels = document.querySelectorAll('.tab-panel');
 mainTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
     const target = tab.dataset.tab;
-    const firebaseConfig = {
-    apiKey: "AIzaSyATwaSWo67CHrhDVuX-cQGD6mpRXtgnB8k",
-    authDomain: "study-todo-app-605cc.firebaseapp.com",
-    projectId: "study-todo-app-605cc",
-    storageBucket: "study-todo-app-605cc.firebasestorage.app",
-    messagingSenderId: "90454164229",
-    appId: "1:90454164229:web:6d015a83b5ef15cf96ed6c"
-    };
     mainTabs.forEach((t) => {
       const isSelected = t === tab;
       t.classList.toggle('active', isSelected);
       t.setAttribute('aria-selected', String(isSelected));
     });
-
     tabPanels.forEach((panel) => {
-      const isTarget = panel.id === `tab-${target}`;
-      panel.classList.toggle('active', isTarget);
+      panel.classList.toggle('active', panel.id === `tab-${target}`);
     });
-
     if (target === 'grades') {
       renderGradesAll();
     }
   });
 });
 
-function loadData(key, fallback = []) {
+function loadLocalData(key, fallback = []) {
   try {
     const stored = JSON.parse(localStorage.getItem(key));
     return stored !== null ? stored : fallback;
@@ -42,9 +63,242 @@ function loadData(key, fallback = []) {
 }
 
 // =========================================================
-// タブ1：ToDoリスト機能
+// 状態データ＆クラウド自動同期ヘルパー
 // =========================================================
 const TODO_KEY = 'class-todo-items-v1';
+const SCOPE_KEY = 'class-todo-scopes-v1';
+const EXAM_KEY = 'class-todo-exams-v3';
+const DEFAULT_SUBJECTS = [
+  '現国', '言文', '数学', '物理', '生物', '化学',
+  '歴史', '地理', '公共', 'EC', '論表', '情報', '保健', '家庭'
+];
+
+// デフォルトの丸型SVGアイコン
+const DEFAULT_AVATAR_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#dbeafe"/><circle cx="32" cy="24" r="12" fill="#2563eb"/><path d="M12 56c0-11 9-18 20-18s20 7 20 18" fill="#2563eb"/></svg>'
+);
+
+function createDefaultExam(name) {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    rows: DEFAULT_SUBJECTS.map((subj) => ({
+      id: crypto.randomUUID(),
+      subject: subj,
+      score: '',
+      avg: '',
+      deviation: '',
+      rank: ''
+    }))
+  };
+}
+
+let todos = loadLocalData(TODO_KEY, []);
+let scopes = loadLocalData(SCOPE_KEY, []);
+let exams = loadLocalData(EXAM_KEY, null);
+if (!Array.isArray(exams) || exams.length === 0) {
+  exams = [createDefaultExam('1学期 中間テスト')];
+}
+let userProfile = {
+  displayName: '',
+  avatarUrl: ''
+};
+
+let activeExamId = exams[0].id;
+let selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
+let saveTimer = null;
+
+function persistAllData() {
+  localStorage.setItem(TODO_KEY, JSON.stringify(todos));
+  localStorage.setItem(SCOPE_KEY, JSON.stringify(scopes));
+  localStorage.setItem(EXAM_KEY, JSON.stringify(exams));
+
+  if (!currentUser) return;
+
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(async () => {
+    try {
+      const userDocRef = doc(db, 'users', currentUser.uid);
+      await setDoc(userDocRef, {
+        todos,
+        scopes,
+        exams,
+        profile: userProfile,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+    } catch (err) {
+      console.error('クラウド保存エラー:', err);
+    }
+  }, 400);
+}
+
+// =========================================================
+// ログイン・プロフィール編集（ユーザー名・アイコン変更）
+// =========================================================
+const loggedOutView = document.getElementById('logged-out-view');
+const loggedInView = document.getElementById('logged-in-view');
+const userNameEl = document.getElementById('user-name');
+const userAvatarEl = document.getElementById('user-avatar');
+const storageStatusEl = document.getElementById('storage-status');
+
+const profileEditor = document.getElementById('profile-editor');
+const openProfileBtn = document.getElementById('open-profile-btn');
+const previewAvatarEl = document.getElementById('preview-avatar');
+const avatarFileInput = document.getElementById('avatar-file-input');
+const editDisplayNameInput = document.getElementById('edit-display-name');
+const saveProfileBtn = document.getElementById('save-profile-btn');
+const cancelProfileBtn = document.getElementById('cancel-profile-btn');
+
+let pendingAvatarDataUrl = '';
+
+function updateProfileUI() {
+  if (!currentUser) return;
+  const nameToShow = userProfile.displayName || currentUser.displayName || currentUser.email || 'ユーザー';
+  const avatarToShow = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
+  userNameEl.textContent = nameToShow;
+  userAvatarEl.src = avatarToShow;
+}
+
+// アイコン画像を160x160の正方形にリサイズ圧縮
+function resizeAvatarImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+openProfileBtn.addEventListener('click', () => {
+  if (!currentUser) return;
+  const currentName = userProfile.displayName || currentUser.displayName || '';
+  const currentAvatar = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
+  editDisplayNameInput.value = currentName;
+  previewAvatarEl.src = currentAvatar;
+  pendingAvatarDataUrl = userProfile.avatarUrl || '';
+  profileEditor.hidden = !profileEditor.hidden;
+});
+
+avatarFileInput.addEventListener('change', async () => {
+  const file = avatarFileInput.files[0];
+  if (!file) return;
+  try {
+    pendingAvatarDataUrl = await resizeAvatarImage(file);
+    previewAvatarEl.src = pendingAvatarDataUrl;
+  } catch {
+    alert('画像の読み込みに失敗しました。');
+  }
+});
+
+saveProfileBtn.addEventListener('click', () => {
+  const newName = editDisplayNameInput.value.trim();
+  if (newName) {
+    userProfile.displayName = newName;
+  }
+  if (pendingAvatarDataUrl) {
+    userProfile.avatarUrl = pendingAvatarDataUrl;
+  }
+  updateProfileUI();
+  persistAllData();
+  profileEditor.hidden = true;
+});
+
+cancelProfileBtn.addEventListener('click', () => {
+  profileEditor.hidden = true;
+});
+
+document.getElementById('login-google-btn').addEventListener('click', async () => {
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (err) {
+    alert('Googleログインに失敗しました: ' + err.message);
+  }
+});
+
+document.getElementById('login-github-btn').addEventListener('click', async () => {
+  try {
+    await signInWithPopup(auth, new GithubAuthProvider());
+  } catch (err) {
+    alert('GitHubログインに失敗しました: ' + err.message);
+  }
+});
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  profileEditor.hidden = true;
+  await signOut(auth);
+});
+
+onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  if (unsubscribeSnapshot) {
+    unsubscribeSnapshot();
+    unsubscribeSnapshot = null;
+  }
+
+  if (user) {
+    loggedOutView.hidden = true;
+    loggedInView.hidden = false;
+    userProfile = {
+      displayName: user.displayName || '',
+      avatarUrl: user.photoURL || ''
+    };
+    updateProfileUI();
+    storageStatusEl.textContent = '☁️ クラウド同期中（他の端末からも同じデータが見られます）';
+
+    const userDocRef = doc(db, 'users', user.uid);
+    unsubscribeSnapshot = onSnapshot(userDocRef, (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        if (data.profile) {
+          userProfile = {
+            displayName: data.profile.displayName || user.displayName || '',
+            avatarUrl: data.profile.avatarUrl || user.photoURL || ''
+          };
+          updateProfileUI();
+        }
+        if (Array.isArray(data.todos)) todos = data.todos;
+        if (Array.isArray(data.scopes)) scopes = data.scopes;
+        if (Array.isArray(data.exams) && data.exams.length > 0) {
+          exams = data.exams;
+          if (!exams.some(e => e.id === activeExamId)) {
+            activeExamId = exams[0].id;
+          }
+        }
+        renderTodos();
+        renderScopes();
+        renderGradesAll();
+      } else {
+        persistAllData();
+      }
+    });
+  } else {
+    loggedOutView.hidden = false;
+    loggedInView.hidden = true;
+    profileEditor.hidden = true;
+    storageStatusEl.textContent = '未ログイン（このブラウザに一時保存中・ログインするとクラウド同期されます）';
+  }
+});
+
+// =========================================================
+// タブ1：ToDoリスト機能
+// =========================================================
 const todoForm = document.getElementById('todo-form');
 const todoInput = document.getElementById('todo-input');
 const priorityInput = document.getElementById('todo-priority');
@@ -57,10 +311,8 @@ const sortSelect = document.getElementById('sort-select');
 const filterButtons = document.querySelectorAll('.filter-btn');
 const clearCompletedBtn = document.getElementById('clear-completed-btn');
 
-let todos = loadData(TODO_KEY, []);
 let currentFilter = 'all';
 let currentSort = 'newest';
-
 const PRIORITY_LABELS = { high: '高', medium: '中', low: '低' };
 const PRIORITY_WEIGHT = { high: 3, medium: 2, low: 1 };
 
@@ -82,7 +334,8 @@ todoForm.addEventListener('submit', (e) => {
   todoInput.value = '';
   priorityInput.value = 'medium';
   dateInput.value = '';
-  saveTodos();
+  persistAllData();
+  renderTodos();
   todoInput.focus();
 });
 
@@ -104,14 +357,10 @@ clearCompletedBtn.addEventListener('click', () => {
   const count = todos.filter(t => t.completed).length;
   if (count > 0 && confirm(`完了済みのタスク（${count}件）をすべて削除しますか？`)) {
     todos = todos.filter(t => !t.completed);
-    saveTodos();
+    persistAllData();
+    renderTodos();
   }
 });
-
-function saveTodos() {
-  localStorage.setItem(TODO_KEY, JSON.stringify(todos));
-  renderTodos();
-}
 
 function isOverdue(dueDate, completed) {
   if (!dueDate || completed) return false;
@@ -133,10 +382,9 @@ function startEditing(todo, contentElement, textElement) {
     const newText = editInput.value.trim();
     if (save && newText) {
       todo.text = newText;
-      saveTodos();
-    } else {
-      renderTodos();
+      persistAllData();
     }
+    renderTodos();
   };
 
   editInput.addEventListener('keydown', (e) => {
@@ -156,9 +404,7 @@ function renderTodos() {
   const remainingCount = todos.filter(t => !t.completed).length;
   const completedCount = todos.length - remainingCount;
   taskCount.textContent = `残り ${remainingCount}件 / 全 ${todos.length}件`;
-  if (navTodoBadge) {
-    navTodoBadge.textContent = String(remainingCount);
-  }
+  if (navTodoBadge) navTodoBadge.textContent = String(remainingCount);
   clearCompletedBtn.hidden = completedCount === 0;
 
   let displayTodos = todos.filter((todo) => {
@@ -189,7 +435,8 @@ function renderTodos() {
     check.checked = Boolean(todo.completed);
     check.addEventListener('change', () => {
       todo.completed = check.checked;
-      saveTodos();
+      persistAllData();
+      renderTodos();
     });
 
     const priorityKey = todo.priority || 'medium';
@@ -230,7 +477,8 @@ function renderTodos() {
     deleteButton.addEventListener('click', () => {
       if (confirm(`「${todo.text}」を削除しますか？`)) {
         todos = todos.filter(t => t.id !== todo.id);
-        saveTodos();
+        persistAllData();
+        renderTodos();
       }
     });
 
@@ -245,15 +493,11 @@ function renderTodos() {
 // =========================================================
 // タブ2：テスト範囲表アップロード＆表示
 // =========================================================
-const SCOPE_KEY = 'class-todo-scopes-v1';
 const scopeForm = document.getElementById('scope-form');
 const scopeTitleInput = document.getElementById('scope-title');
 const scopeFileInput = document.getElementById('scope-file');
 const scopeSelect = document.getElementById('scope-select');
 const scopeViewer = document.getElementById('scope-viewer');
-
-let scopes = loadData(SCOPE_KEY, []);
-let selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
 
 renderScopes();
 
@@ -264,7 +508,7 @@ function compressImage(file) {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const maxWidth = 1200;
+        const maxWidth = 900;
         let width = img.width;
         let height = img.height;
 
@@ -276,7 +520,7 @@ function compressImage(file) {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
+        resolve(canvas.toDataURL('image/jpeg', 0.65));
       };
       img.onerror = reject;
       img.src = e.target.result;
@@ -297,8 +541,8 @@ scopeForm.addEventListener('submit', async (e) => {
     const isPdf = file.type === 'application/pdf';
 
     if (isPdf) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert('PDFファイルは2MB以下のものを選択してください。');
+      if (file.size > 500 * 1024) {
+        alert('クラウド同期対応のため、PDFは500KB以下のものを選んでください（画像なら自動圧縮されます）。');
         return;
       }
       dataUrl = await new Promise((resolve) => {
@@ -319,13 +563,13 @@ scopeForm.addEventListener('submit', async (e) => {
 
     scopes.unshift(newScope);
     selectedScopeId = newScope.id;
-    localStorage.setItem(SCOPE_KEY, JSON.stringify(scopes));
+    persistAllData();
 
     scopeTitleInput.value = '';
     scopeFileInput.value = '';
     renderScopes();
   } catch {
-    alert('ファイルの保存容量がいっぱいか、読み込みに失敗しました。不要な範囲表を削除してください。');
+    alert('ファイルの読み込みに失敗しました。');
   }
 });
 
@@ -374,7 +618,7 @@ function renderScopes() {
     if (confirm(`「${current.title}」を削除しますか？`)) {
       scopes = scopes.filter(s => s.id !== current.id);
       selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
-      localStorage.setItem(SCOPE_KEY, JSON.stringify(scopes));
+      persistAllData();
       renderScopes();
     }
   });
@@ -400,23 +644,6 @@ function renderScopes() {
 // =========================================================
 // タブ3：直接編集できる成績シート＆全体/教科別グラフ
 // =========================================================
-const EXAM_KEY = 'class-todo-exams-v3';
-const DEFAULT_SUBJECTS = [
-  '現国',
-  '言文',
-  '数学',
-  '物理',
-  '生物',
-  '化学',
-  '歴史',
-  '地理',
-  '公共',
-  'EC',
-  '論表',
-  '情報',
-  '保健',
-  '家庭'
-];
 const chartTitle = document.getElementById('chart-title');
 const chartModeBtns = document.querySelectorAll('.chart-mode-btn');
 const subjectFilterBar = document.getElementById('subject-filter-bar');
@@ -429,61 +656,32 @@ const sheetTbody = document.getElementById('sheet-tbody');
 const sheetTfoot = document.getElementById('sheet-tfoot');
 const addSheetRowBtn = document.getElementById('add-sheet-row-btn');
 
-let exams = loadData(EXAM_KEY, null);
-if (!Array.isArray(exams) || exams.length === 0) {
-  exams = [createDefaultExam('1学期 中間テスト')];
-  localStorage.setItem(EXAM_KEY, JSON.stringify(exams));
-}
-
-let activeExamId = exams[0].id;
-let selectedSubject = 'ALL'; // 'ALL'（全体） or 教科名
-let chartMode = 'score'; // 'score' | 'deviation'
+let selectedSubject = 'ALL';
+let chartMode = 'score';
 let chartInstance = null;
 
 renderGradesAll();
 
-function createDefaultExam(name) {
-  return {
-    id: crypto.randomUUID(),
-    name,
-    rows: DEFAULT_SUBJECTS.map((subj) => ({
-      id: crypto.randomUUID(),
-      subject: subj,
-      score: '',
-      avg: '',
-      deviation: '',
-      rank: ''
-    }))
-  };
-}
-
-function saveExams() {
-  localStorage.setItem(EXAM_KEY, JSON.stringify(exams));
-}
-
-// 新しいテストを追加
 addExamBtn.addEventListener('click', () => {
   const newName = `第${exams.length + 1}回 テスト`;
   const newExam = createDefaultExam(newName);
   exams.push(newExam);
   activeExamId = newExam.id;
-  saveExams();
+  persistAllData();
   renderGradesAll();
   currentExamNameInput.focus();
   currentExamNameInput.select();
 });
 
-// テスト名の直接編集
 currentExamNameInput.addEventListener('input', () => {
   const exam = exams.find(e => e.id === activeExamId);
   if (!exam) return;
   exam.name = currentExamNameInput.value;
-  saveExams();
+  persistAllData();
   renderExamTabs();
   renderChart();
 });
 
-// テストの削除
 deleteExamBtn.addEventListener('click', () => {
   if (exams.length <= 1) {
     alert('最後の1件のテストシートは削除できません。内容を書き換えて使ってください。');
@@ -493,12 +691,11 @@ deleteExamBtn.addEventListener('click', () => {
   if (exam && confirm(`「${exam.name || '無題のテスト'}」のシートを削除しますか？`)) {
     exams = exams.filter(e => e.id !== activeExamId);
     activeExamId = exams[exams.length - 1].id;
-    saveExams();
+    persistAllData();
     renderGradesAll();
   }
 });
 
-// 教科行の追加
 addSheetRowBtn.addEventListener('click', () => {
   const exam = exams.find(e => e.id === activeExamId);
   if (!exam) return;
@@ -510,13 +707,12 @@ addSheetRowBtn.addEventListener('click', () => {
     deviation: '',
     rank: ''
   });
-  saveExams();
+  persistAllData();
   renderSheet();
   const lastSubjectInput = sheetTbody.querySelector('tr:last-child .cell-subject');
   if (lastSubjectInput) lastSubjectInput.focus();
 });
 
-// グラフモード切り替え（点数 / 偏差値）
 chartModeBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
     chartModeBtns.forEach(b => b.classList.remove('active'));
@@ -552,7 +748,9 @@ function renderExamTabs() {
 function renderSheet() {
   const exam = exams.find(e => e.id === activeExamId) || exams[0];
   activeExamId = exam.id;
-  currentExamNameInput.value = exam.name;
+  if (document.activeElement !== currentExamNameInput) {
+    currentExamNameInput.value = exam.name;
+  }
 
   sheetTbody.replaceChildren();
 
@@ -567,7 +765,6 @@ function renderSheet() {
       <td><button type="button" class="remove-row-btn" title="行を削除">×</button></td>
     `;
 
-    // セルのリアルタイム自動保存＆グラフ即時更新
     const subjectEl = tr.querySelector('.cell-subject');
     const scoreEl = tr.querySelector('.cell-score');
     const avgEl = tr.querySelector('.cell-avg');
@@ -576,41 +773,41 @@ function renderSheet() {
 
     subjectEl.addEventListener('input', () => {
       row.subject = subjectEl.value;
-      saveExams();
+      persistAllData();
       renderSubjectFilterBar();
       renderChart();
     });
 
     scoreEl.addEventListener('input', () => {
       row.score = scoreEl.value;
-      saveExams();
+      persistAllData();
       renderSheetSummary(exam);
       renderChart();
     });
 
     avgEl.addEventListener('input', () => {
       row.avg = avgEl.value;
-      saveExams();
+      persistAllData();
       renderSheetSummary(exam);
       renderChart();
     });
 
     devEl.addEventListener('input', () => {
       row.deviation = devEl.value;
-      saveExams();
+      persistAllData();
       renderSheetSummary(exam);
       renderChart();
     });
 
     rankEl.addEventListener('input', () => {
       row.rank = rankEl.value;
-      saveExams();
+      persistAllData();
     });
 
     tr.querySelector('.remove-row-btn').addEventListener('click', () => {
       if (exam.rows.length <= 1) return;
       exam.rows = exam.rows.filter(r => r.id !== row.id);
-      saveExams();
+      persistAllData();
       renderSheet();
       renderSubjectFilterBar();
       renderChart();
@@ -622,7 +819,6 @@ function renderSheet() {
   renderSheetSummary(exam);
 }
 
-// 合計・平均の自動計算行
 function renderSheetSummary(exam) {
   const validScores = exam.rows.map(r => r.score).filter(v => v !== '').map(Number);
   const validAvgs = exam.rows.map(r => r.avg).filter(v => v !== '').map(Number);
@@ -650,7 +846,6 @@ function renderSheetSummary(exam) {
   `;
 }
 
-// 「全体」と「教科別」の切り替えチップ生成
 function renderSubjectFilterBar() {
   subjectFilterBar.replaceChildren();
 
@@ -662,9 +857,7 @@ function renderSubjectFilterBar() {
   }
 
   const options = ['ALL', ...allSubjects];
-  if (!options.includes(selectedSubject)) {
-    selectedSubject = 'ALL';
-  }
+  if (!options.includes(selectedSubject)) selectedSubject = 'ALL';
 
   for (const subj of options) {
     const btn = document.createElement('button');
@@ -680,7 +873,6 @@ function renderSubjectFilterBar() {
   }
 }
 
-// 全体 or 教科別 グラフ描画
 function renderChart() {
   if (typeof Chart === 'undefined') return;
   const ctx = document.getElementById('grade-chart').getContext('2d');
@@ -689,7 +881,6 @@ function renderChart() {
   const labels = exams.map(e => e.name.trim() || '無題');
 
   if (selectedSubject === 'ALL') {
-    // 全体の推移グラフ
     if (chartMode === 'deviation') {
       chartTitle.textContent = '全体の平均偏差値 推移';
       const dataDevs = exams.map((exam) => {
@@ -770,7 +961,6 @@ function renderChart() {
       });
     }
   } else {
-    // 教科別の推移グラフ
     if (chartMode === 'deviation') {
       chartTitle.textContent = `${selectedSubject}の偏差値 推移`;
       const subjDevs = exams.map((exam) => {
