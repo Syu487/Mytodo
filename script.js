@@ -7,7 +7,14 @@ const tabPanels = document.querySelectorAll('.tab-panel');
 mainTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
     const target = tab.dataset.tab;
-
+    const firebaseConfig = {
+    apiKey: "AIzaSyATwaSWo67CHrhDVuX-cQGD6mpRXtgnB8k",
+    authDomain: "study-todo-app-605cc.firebaseapp.com",
+    projectId: "study-todo-app-605cc",
+    storageBucket: "study-todo-app-605cc.firebasestorage.app",
+    messagingSenderId: "90454164229",
+    appId: "1:90454164229:web:6d015a83b5ef15cf96ed6c"
+    };
     mainTabs.forEach((t) => {
       const isSelected = t === tab;
       t.classList.toggle('active', isSelected);
