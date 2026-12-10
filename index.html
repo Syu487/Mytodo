@@ -3,72 +3,96 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ToDo</title>
+  <title>学習・ToDo管理</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
   <main class="app">
     <header class="app-header">
-      <img class="app-icon" src="image/icon.png" alt="メモ帳">
-      <h1>ToDo</h1>
+      <div class="header-title">
+        <img class="app-icon" src="image/icon.png" alt="メモ帳">
+        <h1>学習＆ToDo管理</h1>
+      </div>
+
+      <!-- メイン切り替えタブ -->
+      <nav class="main-tabs" role="tablist" aria-label="画面切り替え">
+        <button type="button" class="main-tab active" data-tab="todo">ToDo</button>
+        <button type="button" class="main-tab" data-tab="scope">テスト範囲表</button>
+        <button type="button" class="main-tab" data-tab="grades">成績の推移</button>
+      </nav>
     </header>
 
-    <form id="todo-form" class="todo-form">
-      <div class="input-group">
-        <div class="input-field main-field">
-          <label for="todo-input">やること <span class="badge-required">必須</span></label>
-          <input id="todo-input" type="text" placeholder="例：レポートを提出する" maxlength="100" required>
-        </div>
-        <div class="input-field priority-field">
-          <label for="todo-priority">優先度</label>
-          <select id="todo-priority">
-            <option value="high">高</option>
-            <option value="medium" selected>中</option>
-            <option value="low">低</option>
-          </select>
-        </div>
-        <div class="input-field date-field">
-          <label for="todo-date">締切日</label>
-          <input id="todo-date" type="date">
-        </div>
-      </div>
-      <button type="submit" class="add-button">追加</button>
-    </form>
-
-    <section class="todo-section" aria-labelledby="todo-heading">
-      <div class="section-header">
-        <div class="heading-with-count">
-          <h2 id="todo-heading">一覧</h2>
-          <span id="task-count" class="task-count">残り 0件</span>
-        </div>
-
-        <div class="controls-group">
-          <select id="sort-select" class="sort-select" aria-label="並び替え">
-            <option value="newest">新しい順</option>
-            <option value="due">締切日が近い順</option>
-            <option value="priority">優先度が高い順</option>
-          </select>
-
-          <div class="filter-tabs" role="tablist" aria-label="表示フィルター">
-            <button type="button" class="filter-btn active" data-filter="all">すべて</button>
-            <button type="button" class="filter-btn" data-filter="active">未完了</button>
-            <button type="button" class="filter-btn" data-filter="completed">完了済み</button>
+    <!-- =====================================
+         タブ1：ToDoリスト
+         ===================================== -->
+    <div id="tab-todo" class="tab-panel active">
+      <form id="todo-form" class="card-form">
+        <div class="input-group">
+          <div class="input-field main-field">
+            <label for="todo-input">やること <span class="badge-required">必須</span></label>
+            <input id="todo-input" type="text" placeholder="例：数学ワーク p.24〜30" maxlength="100" required>
+          </div>
+          <div class="input-field priority-field">
+            <label for="todo-priority">優先度</label>
+            <select id="todo-priority">
+              <option value="high">高</option>
+              <option value="medium" selected>中</option>
+              <option value="low">低</option>
+            </select>
+          </div>
+          <div class="input-field date-field">
+            <label for="todo-date">締切日</label>
+            <input id="todo-date" type="date">
           </div>
         </div>
-      </div>
+        <button type="submit" class="primary-button">追加</button>
+      </form>
 
-      <ul id="todo-list" class="todo-list"></ul>
-      <p id="empty-message" class="empty-message">表示するToDoはありません。</p>
+      <section class="todo-section" aria-labelledby="todo-heading">
+        <div class="section-header">
+          <div class="heading-with-count">
+            <h2 id="todo-heading">一覧</h2>
+            <span id="task-count" class="task-count">残り 0件</span>
+          </div>
 
-      <div class="bulk-actions">
-        <button type="button" id="clear-completed-btn" class="clear-completed-btn" hidden>
-          完了済みをまとめて削除
-        </button>
-      </div>
-    </section>
+          <div class="controls-group">
+            <select id="sort-select" class="sort-select" aria-label="並び替え">
+              <option value="newest">新しい順</option>
+              <option value="due">締切日が近い順</option>
+              <option value="priority">優先度が高い順</option>
+            </select>
 
-    <footer>データはこのブラウザに保存されます。</footer>
-  </main>
-</body>
-</html>
+            <div class="filter-tabs" role="tablist" aria-label="表示フィルター">
+              <button type="button" class="filter-btn active" data-filter="all">すべて</button>
+              <button type="button" class="filter-btn" data-filter="active">未完了</button>
+              <button type="button" class="filter-btn" data-filter="completed">完了済み</button>
+            </div>
+          </div>
+        </div>
+
+        <ul id="todo-list" class="todo-list"></ul>
+        <p id="empty-message" class="empty-message">表示するToDoはありません。</p>
+
+        <div class="bulk-actions">
+          <button type="button" id="clear-completed-btn" class="clear-completed-btn" hidden>
+            完了済みをまとめて削除
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- =====================================
+         タブ2：テスト範囲表
+         ===================================== -->
+    <div id="tab-scope" class="tab-panel" hidden>
+      <form id="scope-form" class="card-form">
+        <div class="input-group">
+          <div class="input-field main-field">
+            <label for="scope-title">テスト名 <span class="badge-required">必須</span></label>
+            <input id="scope-title" type="text" placeholder="例：2学期 期末テスト" maxlength="50" required>
+          </div>
+          <div class="input-field file-field">
+            <label for="scope-file">範囲表ファイル（画像 / PDF） <span class="badge-required">必須</span></label>
+            <input id="scope-file" type="file" accept="image
