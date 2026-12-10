@@ -113,6 +113,7 @@ h2 {
   background: #f0f9ff;
   color: #0369a1;
   border: 1px solid #bae6fd;
+  min-width: 68px;
 }
 
 .bgm-btn:hover {
@@ -120,9 +121,9 @@ h2 {
 }
 
 .bgm-btn.playing {
-  background: #0284c7;
-  color: #ffffff;
-  border-color: #0284c7;
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  border-color: #0284c7 !important;
 }
 
 .google-btn {
@@ -263,11 +264,11 @@ h2 {
   position: fixed;
   pointer-events: none;
   user-select: none;
-  z-index: 9999;
-  font-size: 18px;
+  z-index: 2147483647;
+  font-size: 20px;
   font-weight: 700;
-  color: #2563eb;
-  text-shadow: 0 2px 6px rgba(255, 255, 255, 0.9);
+  line-height: 1;
+  text-shadow: 0 2px 6px rgba(255, 255, 255, 0.95);
   animation: noteFloatUp 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
@@ -277,12 +278,12 @@ h2 {
     transform: translate(-50%, -20%) scale(0.6) rotate(-10deg);
   }
   20% {
-    opacity: 0.95;
-    transform: translate(-50%, -60%) scale(1.05) rotate(6deg);
+    opacity: 1;
+    transform: translate(-50%, -60%) scale(1.1) rotate(6deg);
   }
   100% {
     opacity: 0;
-    transform: translate(calc(-50% + var(--drift-x, 12px)), -58px) scale(1.2) rotate(-8deg);
+    transform: translate(calc(-50% + var(--drift-x, 12px)), -64px) scale(1.25) rotate(-8deg);
   }
 }
 
