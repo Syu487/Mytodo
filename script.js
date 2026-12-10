@@ -393,9 +393,23 @@ function renderScopes() {
 // =========================================================
 // タブ3：直接編集できる成績シート＆全体/教科別グラフ
 // =========================================================
-const EXAM_KEY = 'class-todo-exams-v2';
-const DEFAULT_SUBJECTS = ['英語', '数学', '国語', '理科', '社会'];
-
+const EXAM_KEY = 'class-todo-exams-v3';
+const DEFAULT_SUBJECTS = [
+  '現国',
+  '言文',
+  '数学',
+  '物理',
+  '生物',
+  '化学',
+  '歴史',
+  '地理',
+  '公共',
+  'EC',
+  '論表',
+  '情報',
+  '保健',
+  '家庭'
+];
 const chartTitle = document.getElementById('chart-title');
 const chartModeBtns = document.querySelectorAll('.chart-mode-btn');
 const subjectFilterBar = document.getElementById('subject-filter-bar');
