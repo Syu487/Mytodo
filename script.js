@@ -30,6 +30,202 @@ let currentUser = null;
 let unsubscribeSnapshot = null;
 
 // =========================================================
+// BGM再生エンジン（4パターン切り替え対応）
+// =========================================================
+const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
+const bgmModeSelect = document.getElementById('bgm-mode-select');
+let audioCtx = null;
+let bgmTimer = null;
+let activeNoiseNode = null;
+let isBgmPlaying = false;
+let stepIndex = 0;
+
+const MUSICBOX_NOTES = [
+  523.25, 659.25, 783.99, 987.77,
+  880.00, 783.99, 659.25, 587.33,
+  440.00, 523.25, 659.25, 783.99,
+  659.25, 587.33, 493.88, 392.00
+];
+
+const PIANO_CHORDS = [
+  [261.63, 329.63, 392.00, 493.88], // Cmaj7
+  [220.00, 261.63, 329.63, 392.00], // Am7
+  [174.61, 220.00, 261.63, 329.63], // Fmaj7
+  [196.00, 246.94, 293.66, 349.23]  // G7
+];
+
+function ensureAudioContext() {
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function playTone(freq, type = 'sine', peakGain = 0.035, duration = 1.4) {
+  if (!audioCtx) return;
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.08);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(now);
+  osc.stop(now + duration + 0.05);
+}
+
+function startAmbientNoise(mode) {
+  ensureAudioContext();
+  const bufferSize = audioCtx.sampleRate * 3;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+  noise.loop = true;
+
+  const filter = audioCtx.createBiquadFilter();
+  const gain = audioCtx.createGain();
+
+  if (mode === 'rain') {
+    filter.type = 'bandpass';
+    filter.frequency.value = 900;
+    filter.Q.value = 0.6;
+    gain.gain.value = 0.045;
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+  } else {
+    filter.type = 'lowpass';
+    filter.frequency.value = 380;
+    gain.gain.value = 0.04;
+
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    lfo.frequency.value = 0.14;
+    lfoGain.gain.value = 0.032;
+
+    lfo.connect(lfoGain);
+    lfoGain.connect(gain.gain);
+    lfo.start();
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise._lfo = lfo;
+  }
+
+  noise.start();
+  activeNoiseNode = noise;
+}
+
+function stopCurrentSound() {
+  clearInterval(bgmTimer);
+  bgmTimer = null;
+  if (activeNoiseNode) {
+    try {
+      if (activeNoiseNode._lfo) activeNoiseNode._lfo.stop();
+      activeNoiseNode.stop();
+      activeNoiseNode.disconnect();
+    } catch {}
+    activeNoiseNode = null;
+  }
+}
+
+function startBgm() {
+  ensureAudioContext();
+  stopCurrentSound();
+
+  isBgmPlaying = true;
+  bgmToggleBtn.textContent = '♪ ON';
+  bgmToggleBtn.classList.add('playing');
+
+  const mode = bgmModeSelect ? bgmModeSelect.value : 'musicbox';
+
+  if (mode === 'rain' || mode === 'wave') {
+    startAmbientNoise(mode);
+  } else if (mode === 'piano') {
+    const playChord = () => {
+      if (!isBgmPlaying) return;
+      const chord = PIANO_CHORDS[stepIndex % PIANO_CHORDS.length];
+      chord.forEach((freq, idx) => {
+        setTimeout(() => playTone(freq, 'triangle', 0.022, 2.6), idx * 90);
+      });
+      stepIndex++;
+    };
+    playChord();
+    bgmTimer = setInterval(playChord, 2800);
+  } else {
+    const playNote = () => {
+      if (!isBgmPlaying) return;
+      playTone(MUSICBOX_NOTES[stepIndex % MUSICBOX_NOTES.length], 'sine', 0.035, 1.4);
+      stepIndex++;
+    };
+    playNote();
+    bgmTimer = setInterval(playNote, 850);
+  }
+}
+
+function stopBgm() {
+  isBgmPlaying = false;
+  stopCurrentSound();
+  bgmToggleBtn.textContent = '♪ OFF';
+  bgmToggleBtn.classList.remove('playing');
+}
+
+if (bgmToggleBtn) {
+  bgmToggleBtn.addEventListener('click', () => {
+    if (isBgmPlaying) {
+      stopBgm();
+    } else {
+      startBgm();
+    }
+  });
+}
+
+if (bgmModeSelect) {
+  bgmModeSelect.addEventListener('change', () => {
+    if (isBgmPlaying) {
+      startBgm();
+    }
+  });
+}
+
+// =========================================================
+// クリックした場所から音符がほわほわ浮かぶエフェクト
+// =========================================================
+const NOTE_SYMBOLS = ['♪', '♫', '♩', '♬'];
+const NOTE_COLORS = ['#2563eb', '#0284c7', '#059669', '#7c3aed'];
+
+document.addEventListener('click', (e) => {
+  const note = document.createElement('span');
+  note.className = 'floating-note';
+  note.textContent = NOTE_SYMBOLS[Math.floor(Math.random() * NOTE_SYMBOLS.length)];
+  note.style.color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
+  note.style.left = `${e.clientX}px`;
+  note.style.top = `${e.clientY}px`;
+  const driftX = (Math.random() - 0.5) * 44;
+  note.style.setProperty('--drift-x', `${driftX}px`);
+
+  document.body.appendChild(note);
+  note.addEventListener('animationend', () => {
+    note.remove();
+  });
+});
+
+// =========================================================
 // メインタブ切り替え管理
 // =========================================================
 const mainTabs = document.querySelectorAll('.main-tab');
@@ -152,8 +348,28 @@ const logoutBtn = document.getElementById('logout-btn');
 
 let pendingAvatarDataUrl = '';
 
+userAvatarEl.src = DEFAULT_AVATAR_SVG;
+previewAvatarEl.src = DEFAULT_AVATAR_SVG;
+userAvatarEl.onerror = () => { userAvatarEl.src = DEFAULT_AVATAR_SVG; };
+previewAvatarEl.onerror = () => { previewAvatarEl.src = DEFAULT_AVATAR_SVG; };
+
+function resetAuthUI() {
+  loggedOutView.hidden = false;
+  loggedInView.hidden = true;
+  profileEditor.hidden = true;
+  userProfile = { displayName: '', avatarUrl: '' };
+  pendingAvatarDataUrl = '';
+  userNameEl.textContent = 'ユーザー';
+  userAvatarEl.src = DEFAULT_AVATAR_SVG;
+  previewAvatarEl.src = DEFAULT_AVATAR_SVG;
+  storageStatusEl.textContent = '未ログイン（このブラウザに一時保存中・ログインするとクラウド同期されます）';
+}
+
 function updateProfileUI() {
-  if (!currentUser) return;
+  if (!currentUser) {
+    resetAuthUI();
+    return;
+  }
   const nameToShow = userProfile.displayName || currentUser.displayName || currentUser.email || 'ユーザー';
   const avatarToShow = userProfile.avatarUrl || currentUser.photoURL || DEFAULT_AVATAR_SVG;
   userNameEl.textContent = nameToShow;
@@ -235,7 +451,9 @@ if (cancelProfileBtn) {
 if (loginGoogleBtn) {
   loginGoogleBtn.addEventListener('click', async () => {
     try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithPopup(auth, provider);
     } catch (err) {
       alert('Googleログインに失敗しました: ' + err.message);
     }
@@ -245,7 +463,12 @@ if (loginGoogleBtn) {
 if (logoutBtn) {
   logoutBtn.addEventListener('click', async () => {
     try {
-      if (profileEditor) profileEditor.hidden = true;
+      if (unsubscribeSnapshot) {
+        unsubscribeSnapshot();
+        unsubscribeSnapshot = null;
+      }
+      currentUser = null;
+      resetAuthUI();
       await signOut(auth);
     } catch (err) {
       alert('ログアウトに失敗しました: ' + err.message);
@@ -272,6 +495,7 @@ onAuthStateChanged(auth, (user) => {
 
     const userDocRef = doc(db, 'users', user.uid);
     unsubscribeSnapshot = onSnapshot(userDocRef, (snap) => {
+      if (!currentUser) return;
       if (snap.exists()) {
         const data = snap.data();
         if (data.profile) {
@@ -297,10 +521,7 @@ onAuthStateChanged(auth, (user) => {
       }
     });
   } else {
-    loggedOutView.hidden = false;
-    loggedInView.hidden = true;
-    profileEditor.hidden = true;
-    storageStatusEl.textContent = '未ログイン（このブラウザに一時保存中・ログインするとクラウド同期されます）';
+    resetAuthUI();
   }
 });
 

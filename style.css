@@ -32,7 +32,7 @@ body {
 }
 
 /* =========================================
-   ヘッダー・右上ログイン・プロフィールUI
+   ヘッダー・右上BGM・ログイン・プロフィールUI
    ========================================= */
 .app-header {
   margin-bottom: 24px;
@@ -61,6 +61,8 @@ h2 {
   margin-left: auto;
   display: flex;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .auth-buttons,
@@ -68,6 +70,10 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .auth-btn {
@@ -79,6 +85,44 @@ h2 {
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.15s;
+}
+
+.bgm-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bgm-select {
+  height: 34px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.bgm-select:hover {
+  background: #e0f2fe;
+}
+
+.bgm-btn {
+  background: #f0f9ff;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+}
+
+.bgm-btn:hover {
+  background: #e0f2fe;
+}
+
+.bgm-btn.playing {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
 }
 
 .google-btn {
@@ -212,6 +256,34 @@ h2 {
 .profile-editor-actions {
   display: flex;
   gap: 8px;
+}
+
+/* クリック時のほわほわ音符エフェクト */
+.floating-note {
+  position: fixed;
+  pointer-events: none;
+  user-select: none;
+  z-index: 9999;
+  font-size: 18px;
+  font-weight: 700;
+  color: #2563eb;
+  text-shadow: 0 2px 6px rgba(255, 255, 255, 0.9);
+  animation: noteFloatUp 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes noteFloatUp {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.6) rotate(-10deg);
+  }
+  20% {
+    opacity: 0.95;
+    transform: translate(-50%, -60%) scale(1.05) rotate(6deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--drift-x, 12px)), -58px) scale(1.2) rotate(-8deg);
+  }
 }
 
 /* メイン切り替えタブ */

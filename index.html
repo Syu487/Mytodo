@@ -16,8 +16,20 @@
           <h1>学習＆ToDo管理</h1>
         </div>
 
-        <!-- カード右上のログイン・プロフィールエリア -->
+        <!-- 右上のBGMボタン＆ログイン・プロフィールエリア -->
         <div class="auth-bar">
+          <div class="bgm-controls">
+            <select id="bgm-mode-select" class="bgm-select" aria-label="BGMの種類">
+              <option value="musicbox">✨ オルゴール</option>
+              <option value="rain">🌧️ 雨音</option>
+              <option value="piano">🎹 ゆったりピアノ</option>
+              <option value="wave">🌊 波の音</option>
+            </select>
+            <button type="button" id="bgm-toggle-btn" class="auth-btn bgm-btn" title="集中用BGMのオン/オフ">
+              ♪ OFF
+            </button>
+          </div>
+
           <div id="logged-out-view" class="auth-buttons">
             <button type="button" id="login-google-btn" class="auth-btn google-btn">Googleログイン</button>
           </div>
