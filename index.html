@@ -15,7 +15,7 @@
         <h1>学習＆ToDo管理</h1>
       </div>
 
-      <!-- デザイン改良版メインタブ -->
+      <!-- メイン切り替えタブ -->
       <nav class="main-tabs" role="tablist" aria-label="画面切り替え">
         <button type="button" class="main-tab active" data-tab="todo" role="tab" aria-selected="true">
           <span class="tab-icon">✅</span>
@@ -123,75 +123,68 @@
     </div>
 
     <!-- =====================================
-         タブ3：成績の推移
+         タブ3：成績シート＆推移グラフ（直接編集・全体/教科別対応）
          ===================================== -->
     <div id="tab-grades" class="tab-panel" role="tabpanel">
-      <form id="grade-form" class="card-form grade-form-layout">
-        <div class="grade-grid">
-          <div class="input-field">
-            <label for="grade-exam">テスト名 <span class="badge-required">必須</span></label>
-            <input id="grade-exam" type="text" placeholder="例：1学期中間" maxlength="30" required>
+      <!-- 1. 推移グラフエリア（全体／教科別 × 点数／偏差値） -->
+      <section class="chart-card">
+        <div class="chart-top-bar">
+          <div>
+            <h2 id="chart-title" class="chart-title">全体の成績推移</h2>
+            <p class="chart-subtitle">下のシートに入力すると自動でグラフが更新されます</p>
           </div>
-          <div class="input-field">
-            <label for="grade-subject">教科 <span class="badge-required">必須</span></label>
-            <input id="grade-subject" type="text" list="subject-presets" placeholder="例：数学" maxlength="20" required>
-            <datalist id="subject-presets">
-              <option value="英語">
-              <option value="数学">
-              <option value="国語">
-              <option value="理科">
-              <option value="社会">
-            </datalist>
-          </div>
-          <div class="input-field">
-            <label for="grade-score">点数 <span class="badge-required">必須</span></label>
-            <input id="grade-score" type="number" min="0" max="1000" step="0.1" placeholder="85" required>
-          </div>
-          <div class="input-field">
-            <label for="grade-avg">平均点</label>
-            <input id="grade-avg" type="number" min="0" max="1000" step="0.1" placeholder="64.5">
-          </div>
-          <div class="input-field">
-            <label for="grade-deviation">偏差値</label>
-            <input id="grade-deviation" type="number" min="0" max="100" step="0.1" placeholder="61.2">
-          </div>
-          <div class="input-field">
-            <label for="grade-rank">順位</label>
-            <input id="grade-rank" type="number" min="1" max="10000" placeholder="12">
+          <div class="chart-mode-tabs">
+            <button type="button" class="chart-mode-btn active" data-mode="score">点数</button>
+            <button type="button" class="chart-mode-btn" data-mode="deviation">偏差値</button>
           </div>
         </div>
-        <button type="submit" class="primary-button full-btn">成績を記録する</button>
-      </form>
 
-      <section class="grades-section">
-        <div class="section-header">
-          <h2>教科別の推移</h2>
-          <div id="subject-filter-bar" class="subject-filter-bar"></div>
-        </div>
+        <!-- 全体 or 教科別の切り替えバー -->
+        <div id="subject-filter-bar" class="subject-filter-bar"></div>
 
-        <!-- グラフ表示エリア -->
-        <div id="chart-container" class="chart-container" hidden>
+        <div class="chart-canvas-wrap">
           <canvas id="grade-chart"></canvas>
         </div>
+      </section>
 
-        <!-- 成績一覧テーブル -->
-        <div class="table-wrapper">
-          <table class="grade-table" id="grade-table" hidden>
-            <thead>
-              <tr>
-                <th>テスト名</th>
-                <th>教科</th>
-                <th>点数</th>
-                <th>平均点</th>
-                <th>偏差値</th>
-                <th>順位</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody id="grade-tbody"></tbody>
-          </table>
+      <!-- 2. 直接編集できる成績シート -->
+      <section class="sheet-section">
+        <div class="sheet-header">
+          <div id="exam-tabs-bar" class="exam-tabs-bar"></div>
+          <button type="button" id="add-exam-btn" class="primary-button small-btn">＋ テストを追加</button>
         </div>
-        <p id="grade-empty" class="empty-message">成績データはまだ登録されていません。</p>
+
+        <div id="sheet-card" class="sheet-card">
+          <div class="sheet-meta-bar">
+            <div class="exam-name-edit">
+              <label for="current-exam-name">テスト名：</label>
+              <input id="current-exam-name" type="text" maxlength="30" placeholder="テスト名を入力">
+            </div>
+            <button type="button" id="delete-exam-btn" class="delete-button">このテストを削除</button>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th>教科</th>
+                  <th>点数</th>
+                  <th>平均点</th>
+                  <th>偏差値</th>
+                  <th>順位</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="sheet-tbody"></tbody>
+              <tfoot id="sheet-tfoot"></tfoot>
+            </table>
+          </div>
+
+          <div class="sheet-footer">
+            <button type="button" id="add-sheet-row-btn" class="secondary-button small-btn">＋ 教科行を追加</button>
+            <span class="auto-save-indicator">✓ 入力内容は自動保存されます</span>
+          </div>
+        </div>
       </section>
     </div>
 

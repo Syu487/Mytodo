@@ -20,10 +20,19 @@ mainTabs.forEach((tab) => {
     });
 
     if (target === 'grades') {
-      renderGrades();
+      renderGradesAll();
     }
   });
 });
+
+function loadData(key, fallback = []) {
+  try {
+    const stored = JSON.parse(localStorage.getItem(key));
+    return stored !== null ? stored : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 // =========================================================
 // タブ1：ToDoリスト機能
@@ -41,7 +50,7 @@ const sortSelect = document.getElementById('sort-select');
 const filterButtons = document.querySelectorAll('.filter-btn');
 const clearCompletedBtn = document.getElementById('clear-completed-btn');
 
-let todos = loadData(TODO_KEY);
+let todos = loadData(TODO_KEY, []);
 let currentFilter = 'all';
 let currentSort = 'newest';
 
@@ -91,15 +100,6 @@ clearCompletedBtn.addEventListener('click', () => {
     saveTodos();
   }
 });
-
-function loadData(key) {
-  try {
-    const stored = JSON.parse(localStorage.getItem(key) || '[]');
-    return Array.isArray(stored) ? stored : [];
-  } catch {
-    return [];
-  }
-}
 
 function saveTodos() {
   localStorage.setItem(TODO_KEY, JSON.stringify(todos));
@@ -245,7 +245,7 @@ const scopeFileInput = document.getElementById('scope-file');
 const scopeSelect = document.getElementById('scope-select');
 const scopeViewer = document.getElementById('scope-viewer');
 
-let scopes = loadData(SCOPE_KEY);
+let scopes = loadData(SCOPE_KEY, []);
 let selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
 
 renderScopes();
@@ -391,162 +391,441 @@ function renderScopes() {
 }
 
 // =========================================================
-// タブ3：成績の推移・グラフ表示
+// タブ3：直接編集できる成績シート＆全体/教科別グラフ
 // =========================================================
-const GRADE_KEY = 'class-todo-grades-v1';
-const gradeForm = document.getElementById('grade-form');
-const gradeExamInput = document.getElementById('grade-exam');
-const gradeSubjectInput = document.getElementById('grade-subject');
-const gradeScoreInput = document.getElementById('grade-score');
-const gradeAvgInput = document.getElementById('grade-avg');
-const gradeDevInput = document.getElementById('grade-deviation');
-const gradeRankInput = document.getElementById('grade-rank');
+const EXAM_KEY = 'class-todo-exams-v2';
+const DEFAULT_SUBJECTS = ['英語', '数学', '国語', '理科', '社会'];
 
+const chartTitle = document.getElementById('chart-title');
+const chartModeBtns = document.querySelectorAll('.chart-mode-btn');
 const subjectFilterBar = document.getElementById('subject-filter-bar');
-const chartContainer = document.getElementById('chart-container');
-const gradeTable = document.getElementById('grade-table');
-const gradeTbody = document.getElementById('grade-tbody');
-const gradeEmpty = document.getElementById('grade-empty');
 
-let grades = loadData(GRADE_KEY);
-let selectedSubject = 'ALL';
+const examTabsBar = document.getElementById('exam-tabs-bar');
+const addExamBtn = document.getElementById('add-exam-btn');
+const currentExamNameInput = document.getElementById('current-exam-name');
+const deleteExamBtn = document.getElementById('delete-exam-btn');
+const sheetTbody = document.getElementById('sheet-tbody');
+const sheetTfoot = document.getElementById('sheet-tfoot');
+const addSheetRowBtn = document.getElementById('add-sheet-row-btn');
+
+let exams = loadData(EXAM_KEY, null);
+if (!Array.isArray(exams) || exams.length === 0) {
+  exams = [createDefaultExam('1学期 中間テスト')];
+  localStorage.setItem(EXAM_KEY, JSON.stringify(exams));
+}
+
+let activeExamId = exams[0].id;
+let selectedSubject = 'ALL'; // 'ALL'（全体） or 教科名
+let chartMode = 'score'; // 'score' | 'deviation'
 let chartInstance = null;
 
-renderGrades();
+renderGradesAll();
 
-gradeForm.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const exam = gradeExamInput.value.trim();
-  const subject = gradeSubjectInput.value.trim();
-  const score = Number(gradeScoreInput.value);
-  if (!exam || !subject || Number.isNaN(score)) return;
-
-  grades.push({
+function createDefaultExam(name) {
+  return {
     id: crypto.randomUUID(),
-    exam,
-    subject,
-    score,
-    avg: gradeAvgInput.value !== '' ? Number(gradeAvgInput.value) : null,
-    deviation: gradeDevInput.value !== '' ? Number(gradeDevInput.value) : null,
-    rank: gradeRankInput.value !== '' ? Number(gradeRankInput.value) : null
-  });
+    name,
+    rows: DEFAULT_SUBJECTS.map((subj) => ({
+      id: crypto.randomUUID(),
+      subject: subj,
+      score: '',
+      avg: '',
+      deviation: '',
+      rank: ''
+    }))
+  };
+}
 
-  localStorage.setItem(GRADE_KEY, JSON.stringify(grades));
+function saveExams() {
+  localStorage.setItem(EXAM_KEY, JSON.stringify(exams));
+}
 
-  gradeSubjectInput.value = '';
-  gradeScoreInput.value = '';
-  gradeAvgInput.value = '';
-  gradeDevInput.value = '';
-  gradeRankInput.value = '';
-  selectedSubject = subject;
-  renderGrades();
-  gradeSubjectInput.focus();
+// 新しいテストを追加
+addExamBtn.addEventListener('click', () => {
+  const newName = `第${exams.length + 1}回 テスト`;
+  const newExam = createDefaultExam(newName);
+  exams.push(newExam);
+  activeExamId = newExam.id;
+  saveExams();
+  renderGradesAll();
+  currentExamNameInput.focus();
+  currentExamNameInput.select();
 });
 
-function renderGrades() {
-  subjectFilterBar.replaceChildren();
-  gradeTbody.replaceChildren();
+// テスト名の直接編集
+currentExamNameInput.addEventListener('input', () => {
+  const exam = exams.find(e => e.id === activeExamId);
+  if (!exam) return;
+  exam.name = currentExamNameInput.value;
+  saveExams();
+  renderExamTabs();
+  renderChart();
+});
 
-  if (grades.length === 0) {
-    chartContainer.hidden = true;
-    gradeTable.hidden = true;
-    gradeEmpty.hidden = false;
+// テストの削除
+deleteExamBtn.addEventListener('click', () => {
+  if (exams.length <= 1) {
+    alert('最後の1件のテストシートは削除できません。内容を書き換えて使ってください。');
     return;
   }
-
-  gradeEmpty.hidden = true;
-  gradeTable.hidden = false;
-
-  const subjects = ['ALL', ...new Set(grades.map(g => g.subject))];
-  if (!subjects.includes(selectedSubject)) selectedSubject = 'ALL';
-
-  for (const subj of subjects) {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'subject-chip' + (selectedSubject === subj ? ' active' : '');
-    chip.textContent = subj === 'ALL' ? 'すべて' : subj;
-    chip.addEventListener('click', () => {
-      selectedSubject = subj;
-      renderGrades();
-    });
-    subjectFilterBar.append(chip);
+  const exam = exams.find(e => e.id === activeExamId);
+  if (exam && confirm(`「${exam.name || '無題のテスト'}」のシートを削除しますか？`)) {
+    exams = exams.filter(e => e.id !== activeExamId);
+    activeExamId = exams[exams.length - 1].id;
+    saveExams();
+    renderGradesAll();
   }
+});
 
-  const filtered = selectedSubject === 'ALL'
-    ? grades
-    : grades.filter(g => g.subject === selectedSubject);
+// 教科行の追加
+addSheetRowBtn.addEventListener('click', () => {
+  const exam = exams.find(e => e.id === activeExamId);
+  if (!exam) return;
+  exam.rows.push({
+    id: crypto.randomUUID(),
+    subject: '',
+    score: '',
+    avg: '',
+    deviation: '',
+    rank: ''
+  });
+  saveExams();
+  renderSheet();
+  const lastSubjectInput = sheetTbody.querySelector('tr:last-child .cell-subject');
+  if (lastSubjectInput) lastSubjectInput.focus();
+});
 
-  for (const g of filtered) {
+// グラフモード切り替え（点数 / 偏差値）
+chartModeBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    chartModeBtns.forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    chartMode = btn.dataset.mode;
+    renderChart();
+  });
+});
+
+function renderGradesAll() {
+  renderExamTabs();
+  renderSheet();
+  renderSubjectFilterBar();
+  renderChart();
+}
+
+function renderExamTabs() {
+  examTabsBar.replaceChildren();
+  for (const exam of exams) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'exam-pill' + (exam.id === activeExamId ? ' active' : '');
+    btn.textContent = exam.name.trim() || '（無題のテスト）';
+    btn.addEventListener('click', () => {
+      activeExamId = exam.id;
+      renderExamTabs();
+      renderSheet();
+    });
+    examTabsBar.append(btn);
+  }
+}
+
+function renderSheet() {
+  const exam = exams.find(e => e.id === activeExamId) || exams[0];
+  activeExamId = exam.id;
+  currentExamNameInput.value = exam.name;
+
+  sheetTbody.replaceChildren();
+
+  for (const row of exam.rows) {
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td>${escapeHtml(g.exam)}</td>
-      <td>${escapeHtml(g.subject)}</td>
-      <td class="grade-score-cell">${g.score}点</td>
-      <td>${g.avg !== null ? g.avg + '点' : '-'}</td>
-      <td>${g.deviation !== null ? g.deviation : '-'}</td>
-      <td>${g.rank !== null ? g.rank + '位' : '-'}</td>
-      <td></td>
+      <td><input type="text" class="cell-input cell-subject" value="${escapeHtml(row.subject)}" placeholder="教科名" maxlength="20"></td>
+      <td><input type="number" class="cell-input cell-score" value="${row.score}" min="0" max="1000" step="0.1" placeholder="-"></td>
+      <td><input type="number" class="cell-input cell-avg" value="${row.avg}" min="0" max="1000" step="0.1" placeholder="-"></td>
+      <td><input type="number" class="cell-input cell-dev" value="${row.deviation}" min="0" max="100" step="0.1" placeholder="-"></td>
+      <td><input type="number" class="cell-input cell-rank" value="${row.rank}" min="1" max="10000" placeholder="-"></td>
+      <td><button type="button" class="remove-row-btn" title="行を削除">×</button></td>
     `;
 
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'delete-button';
-    delBtn.textContent = '削除';
-    delBtn.addEventListener('click', () => {
-      if (confirm(`「${g.exam}（${g.subject}）」の記録を削除しますか？`)) {
-        grades = grades.filter(item => item.id !== g.id);
-        localStorage.setItem(GRADE_KEY, JSON.stringify(grades));
-        renderGrades();
-      }
+    // セルのリアルタイム自動保存＆グラフ即時更新
+    const subjectEl = tr.querySelector('.cell-subject');
+    const scoreEl = tr.querySelector('.cell-score');
+    const avgEl = tr.querySelector('.cell-avg');
+    const devEl = tr.querySelector('.cell-dev');
+    const rankEl = tr.querySelector('.cell-rank');
+
+    subjectEl.addEventListener('input', () => {
+      row.subject = subjectEl.value;
+      saveExams();
+      renderSubjectFilterBar();
+      renderChart();
     });
 
-    tr.lastElementChild.append(delBtn);
-    gradeTbody.append(tr);
+    scoreEl.addEventListener('input', () => {
+      row.score = scoreEl.value;
+      saveExams();
+      renderSheetSummary(exam);
+      renderChart();
+    });
+
+    avgEl.addEventListener('input', () => {
+      row.avg = avgEl.value;
+      saveExams();
+      renderSheetSummary(exam);
+      renderChart();
+    });
+
+    devEl.addEventListener('input', () => {
+      row.deviation = devEl.value;
+      saveExams();
+      renderSheetSummary(exam);
+      renderChart();
+    });
+
+    rankEl.addEventListener('input', () => {
+      row.rank = rankEl.value;
+      saveExams();
+    });
+
+    tr.querySelector('.remove-row-btn').addEventListener('click', () => {
+      if (exam.rows.length <= 1) return;
+      exam.rows = exam.rows.filter(r => r.id !== row.id);
+      saveExams();
+      renderSheet();
+      renderSubjectFilterBar();
+      renderChart();
+    });
+
+    sheetTbody.append(tr);
   }
 
-  if (selectedSubject !== 'ALL' && filtered.length > 0 && typeof Chart !== 'undefined') {
-    chartContainer.hidden = false;
-    const labels = filtered.map(g => g.exam);
-    const scores = filtered.map(g => g.score);
-    const avgs = filtered.map(g => g.avg);
+  renderSheetSummary(exam);
+}
 
-    if (chartInstance) chartInstance.destroy();
-    const ctx = document.getElementById('grade-chart').getContext('2d');
-    chartInstance = new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels,
-        datasets: [
-          {
-            label: `${selectedSubject}の点数`,
-            data: scores,
-            borderColor: '#2563eb',
-            backgroundColor: 'rgba(37, 99, 235, 0.1)',
-            borderWidth: 3,
-            tension: 0.2,
-            fill: true
-          },
-          {
-            label: '平均点',
-            data: avgs,
-            borderColor: '#9ca3af',
-            borderDash: [5, 5],
-            borderWidth: 2,
-            tension: 0.2,
-            fill: false
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        scales: {
-          y: { beginAtZero: true, suggestedMax: 100 }
-        }
-      }
+// 合計・平均の自動計算行
+function renderSheetSummary(exam) {
+  const validScores = exam.rows.map(r => r.score).filter(v => v !== '').map(Number);
+  const validAvgs = exam.rows.map(r => r.avg).filter(v => v !== '').map(Number);
+  const validDevs = exam.rows.map(r => r.deviation).filter(v => v !== '').map(Number);
+
+  const totalScore = validScores.length > 0
+    ? Math.round(validScores.reduce((a, b) => a + b, 0) * 10) / 10
+    : '-';
+  const totalAvg = validAvgs.length > 0
+    ? Math.round(validAvgs.reduce((a, b) => a + b, 0) * 10) / 10
+    : '-';
+  const meanDev = validDevs.length > 0
+    ? Math.round((validDevs.reduce((a, b) => a + b, 0) / validDevs.length) * 10) / 10
+    : '-';
+
+  sheetTfoot.innerHTML = `
+    <tr>
+      <td>合計 / 平均（${validScores.length}教科）</td>
+      <td>${totalScore !== '-' ? totalScore + '点' : '-'}</td>
+      <td>${totalAvg !== '-' ? totalAvg + '点' : '-'}</td>
+      <td>平均 ${meanDev}</td>
+      <td>-</td>
+      <td></td>
+    </tr>
+  `;
+}
+
+// 「全体」と「教科別」の切り替えチップ生成
+function renderSubjectFilterBar() {
+  subjectFilterBar.replaceChildren();
+
+  const allSubjects = new Set();
+  for (const exam of exams) {
+    for (const r of exam.rows) {
+      if (r.subject.trim()) allSubjects.add(r.subject.trim());
+    }
+  }
+
+  const options = ['ALL', ...allSubjects];
+  if (!options.includes(selectedSubject)) {
+    selectedSubject = 'ALL';
+  }
+
+  for (const subj of options) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'subject-chip' + (selectedSubject === subj ? ' active' : '');
+    btn.textContent = subj === 'ALL' ? '全体（合計・平均）' : subj;
+    btn.addEventListener('click', () => {
+      selectedSubject = subj;
+      renderSubjectFilterBar();
+      renderChart();
     });
+    subjectFilterBar.append(btn);
+  }
+}
+
+// 全体 or 教科別 グラフ描画
+function renderChart() {
+  if (typeof Chart === 'undefined') return;
+  const ctx = document.getElementById('grade-chart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+
+  const labels = exams.map(e => e.name.trim() || '無題');
+
+  if (selectedSubject === 'ALL') {
+    // 全体の推移グラフ
+    if (chartMode === 'deviation') {
+      chartTitle.textContent = '全体の平均偏差値 推移';
+      const dataDevs = exams.map((exam) => {
+        const vals = exam.rows.map(r => r.deviation).filter(v => v !== '').map(Number);
+        if (vals.length === 0) return null;
+        return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10;
+      });
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: '全教科の平均偏差値',
+            data: dataDevs,
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            borderWidth: 3,
+            pointRadius: 5,
+            tension: 0.2,
+            fill: true,
+            spanGaps: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { suggestedMin: 35, suggestedMax: 75 } }
+        }
+      });
+    } else {
+      chartTitle.textContent = '全体の合計点・平均合計点 推移';
+      const totalScores = exams.map((exam) => {
+        const vals = exam.rows.map(r => r.score).filter(v => v !== '').map(Number);
+        if (vals.length === 0) return null;
+        return Math.round(vals.reduce((a, b) => a + b, 0) * 10) / 10;
+      });
+      const totalAvgs = exams.map((exam) => {
+        const vals = exam.rows.map(r => r.avg).filter(v => v !== '').map(Number);
+        if (vals.length === 0) return null;
+        return Math.round(vals.reduce((a, b) => a + b, 0) * 10) / 10;
+      });
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: '合計点',
+              data: totalScores,
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.1)',
+              borderWidth: 3,
+              pointRadius: 5,
+              tension: 0.2,
+              fill: true,
+              spanGaps: true
+            },
+            {
+              label: '平均点合計',
+              data: totalAvgs,
+              borderColor: '#9ca3af',
+              borderDash: [5, 5],
+              borderWidth: 2,
+              pointRadius: 4,
+              tension: 0.2,
+              fill: false,
+              spanGaps: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
   } else {
-    chartContainer.hidden = true;
+    // 教科別の推移グラフ
+    if (chartMode === 'deviation') {
+      chartTitle.textContent = `${selectedSubject}の偏差値 推移`;
+      const subjDevs = exams.map((exam) => {
+        const row = exam.rows.find(r => r.subject.trim() === selectedSubject);
+        return row && row.deviation !== '' ? Number(row.deviation) : null;
+      });
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: `${selectedSubject}の偏差値`,
+            data: subjDevs,
+            borderColor: '#059669',
+            backgroundColor: 'rgba(5, 150, 105, 0.12)',
+            borderWidth: 3,
+            pointRadius: 5,
+            tension: 0.2,
+            fill: true,
+            spanGaps: true
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { suggestedMin: 35, suggestedMax: 75 } }
+        }
+      });
+    } else {
+      chartTitle.textContent = `${selectedSubject}の点数・平均点 推移`;
+      const subjScores = exams.map((exam) => {
+        const row = exam.rows.find(r => r.subject.trim() === selectedSubject);
+        return row && row.score !== '' ? Number(row.score) : null;
+      });
+      const subjAvgs = exams.map((exam) => {
+        const row = exam.rows.find(r => r.subject.trim() === selectedSubject);
+        return row && row.avg !== '' ? Number(row.avg) : null;
+      });
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: `${selectedSubject}の点数`,
+              data: subjScores,
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.1)',
+              borderWidth: 3,
+              pointRadius: 5,
+              tension: 0.2,
+              fill: true,
+              spanGaps: true
+            },
+            {
+              label: '平均点',
+              data: subjAvgs,
+              borderColor: '#9ca3af',
+              borderDash: [5, 5],
+              borderWidth: 2,
+              pointRadius: 4,
+              tension: 0.2,
+              fill: false,
+              spanGaps: true
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, suggestedMax: 100 } }
+        }
+      });
+    }
   }
 }
 
