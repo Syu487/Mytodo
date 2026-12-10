@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>学習＆ToDo管理</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-  <script type="module" src="script.js"></script>
+  <script type="module" src="script.js?v=2"></script>
 </head>
 <body>
   <main class="app">
@@ -34,7 +34,7 @@
             <button type="button" id="login-google-btn" class="auth-btn google-btn">Googleログイン</button>
           </div>
 
-          <div id="logged-in-view" class="user-profile-area" hidden>
+          <div id="logged-in-view" class="user-profile-area" style="display: none;">
             <button type="button" id="open-profile-btn" class="profile-chip" title="クリックして名前・アイコンを変更">
               <img id="user-avatar" class="user-avatar" src="" alt="アイコン">
               <span id="user-name" class="user-name">ユーザー</span>
@@ -46,7 +46,7 @@
       </div>
 
       <!-- プロフィール編集パネル -->
-      <div id="profile-editor" class="profile-editor" hidden>
+      <div id="profile-editor" class="profile-editor" style="display: none;">
         <div class="profile-editor-inner">
           <div class="avatar-upload-box">
             <img id="preview-avatar" class="preview-avatar" src="" alt="プレビュー">
