@@ -23,7 +23,7 @@ body {
 }
 
 .app {
-  max-width: 900px;
+  max-width: 940px;
   margin: 0 auto;
   background: var(--card-bg);
   padding: 28px 32px 32px;
@@ -32,7 +32,7 @@ body {
 }
 
 /* =========================================
-   ヘッダー・右上通知・BGM・ログイン・プロフィールUI
+   ヘッダー・ポモドーロ・通知・BGM・ログインUI
    ========================================= */
 .app-header {
   margin-bottom: 24px;
@@ -45,7 +45,7 @@ body {
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 h1 {
@@ -78,6 +78,67 @@ h2 {
 
 [hidden] {
   display: none !important;
+}
+
+/* ポモドーロタイマー */
+.pomodoro-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 8px;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.pomodoro-box.break-mode {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+
+.pomo-phase {
+  font-size: 11px;
+  font-weight: 700;
+  color: #be123c;
+  background: #ffe4e6;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.pomodoro-box.break-mode .pomo-phase {
+  color: #047857;
+  background: #d1fae5;
+}
+
+.pomo-time {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  min-width: 42px;
+  text-align: center;
+}
+
+.pomo-icon-btn {
+  border: none;
+  background: #ffffff;
+  color: var(--text-main);
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.pomo-icon-btn:hover {
+  background: #f3f4f6;
 }
 
 .auth-btn {
@@ -171,6 +232,63 @@ h2 {
 .logout-btn:hover {
   background: #fee2e2;
   border-color: #fca5a5;
+}
+
+/* テスト日カウントダウンバー */
+.countdown-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: linear-gradient(90deg, #eff6ff 0%, #f0f9ff 100%);
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.countdown-display {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1e40af;
+}
+
+.countdown-days-highlight {
+  display: inline-block;
+  background: #2563eb;
+  color: #ffffff;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  margin: 0 4px;
+}
+
+.countdown-editor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+}
+
+.countdown-editor input[type="text"],
+.countdown-editor input[type="date"] {
+  height: 36px;
+  padding: 4px 10px;
+  font-size: 13px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.countdown-editor input[type="text"] {
+  flex: 1;
+  min-width: 180px;
 }
 
 /* 右上のユーザーアイコン＆名前チップ */
@@ -469,12 +587,13 @@ h2 {
 .input-group {
   display: flex;
   flex: 1;
-  gap: 12px;
+  gap: 10px;
 }
 
 .main-field { flex: 1; }
-.priority-field { width: 96px; }
-.date-field { width: 155px; }
+.subject-field { width: 110px; }
+.priority-field { width: 88px; }
+.date-field { width: 148px; }
 .file-field { flex: 1.2; }
 
 .card-form label {
@@ -587,7 +706,7 @@ h2 {
 .controls-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
@@ -635,7 +754,7 @@ h2 {
 .todo-item {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -668,6 +787,17 @@ h2 {
 .priority-high { background: #fee2e2; color: #dc2626; }
 .priority-medium { background: #fef3c7; color: #b45309; }
 .priority-low { background: #e0f2fe; color: #0369a1; }
+
+.subject-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 
 .todo-content {
   display: flex;
@@ -717,7 +847,8 @@ h2 {
 
 .todo-item.completed { background-color: #f9fafb; }
 .todo-item.completed .todo-text { text-decoration: line-through; color: var(--text-muted); }
-.todo-item.completed .priority-badge { opacity: 0.5; }
+.todo-item.completed .priority-badge,
+.todo-item.completed .subject-tag { opacity: 0.5; }
 
 .item-actions {
   display: flex;
@@ -789,6 +920,8 @@ h2 {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
@@ -808,6 +941,7 @@ h2 {
   height: 600px;
   border: none;
   border-radius: 6px;
+  background: #fff;
 }
 
 /* =========================================
@@ -1122,7 +1256,7 @@ footer {
 
   .input-group { flex-wrap: wrap; }
   .main-field, .file-field { flex: 1 1 100%; }
-  .priority-field, .date-field { flex: 1; }
+  .subject-field, .priority-field, .date-field { flex: 1; min-width: 90px; }
 
   .primary-button { width: 100%; height: 44px; }
   .small-btn { width: auto; height: 36px; }

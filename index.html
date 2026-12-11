@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>学習＆ToDo管理</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
   <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
-  <script type="module" src="script.js?v=4"></script>
+  <script type="module" src="script.js?v=5"></script>
 </head>
 <body>
   <main class="app">
@@ -16,8 +16,16 @@
           <h1>学習＆ToDo管理</h1>
         </div>
 
-        <!-- 右上の通知ボタン・BGMボタン・ログイン・プロフィールエリア -->
+        <!-- 右上の通知・ポモドーロ・BGM・ログイン・プロフィールエリア -->
         <div class="auth-bar">
+          <!-- ポモドーロタイマー -->
+          <div class="pomodoro-box" title="25分集中＋5分休憩タイマー">
+            <span id="pomo-phase-badge" class="pomo-phase">集中</span>
+            <span id="pomo-time" class="pomo-time">25:00</span>
+            <button type="button" id="pomo-start-btn" class="pomo-icon-btn" title="スタート/一時停止">▶</button>
+            <button type="button" id="pomo-reset-btn" class="pomo-icon-btn" title="リセット">↺</button>
+          </div>
+
           <button type="button" id="notify-toggle-btn" class="auth-btn notify-btn" title="締切1日前のブラウザ通知を設定">
             🔔 通知OFF
           </button>
@@ -47,6 +55,24 @@
             <button type="button" id="logout-btn" class="auth-btn logout-btn">ログアウト</button>
           </div>
         </div>
+      </div>
+
+      <!-- テスト日カウントダウンバー -->
+      <div class="countdown-bar">
+        <div id="countdown-display" class="countdown-display">
+          📅 次のテスト日を設定するとカウントダウンが表示されます
+        </div>
+        <button type="button" id="toggle-countdown-edit-btn" class="secondary-button small-btn">
+          テスト日を設定
+        </button>
+      </div>
+
+      <!-- テスト日編集フォーム -->
+      <div id="countdown-editor" class="countdown-editor" style="display: none;">
+        <input id="countdown-title-input" type="text" maxlength="30" placeholder="例：2学期 期末テスト">
+        <input id="countdown-date-input" type="date">
+        <button type="button" id="save-countdown-btn" class="primary-button small-btn">保存</button>
+        <button type="button" id="clear-countdown-btn" class="secondary-button small-btn">解除</button>
       </div>
 
       <!-- プロフィール編集パネル -->
@@ -99,6 +125,19 @@
             <label for="todo-input">やること <span class="badge-required">必須</span></label>
             <input id="todo-input" type="text" placeholder="例：数学ワーク p.24〜30" maxlength="100" required>
           </div>
+          <div class="input-field subject-field">
+            <label for="todo-subject">教科</label>
+            <select id="todo-subject">
+              <option value="">指定なし</option>
+              <option value="国語">国語</option>
+              <option value="数学">数学</option>
+              <option value="英語">英語</option>
+              <option value="理科">理科</option>
+              <option value="社会">社会</option>
+              <option value="情報">情報</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
           <div class="input-field priority-field">
             <label for="todo-priority">優先度</label>
             <select id="todo-priority">
@@ -123,6 +162,17 @@
           </div>
 
           <div class="controls-group">
+            <select id="subject-filter-select" class="sort-select" aria-label="教科で絞り込み">
+              <option value="all">教科：すべて</option>
+              <option value="国語">国語</option>
+              <option value="数学">数学</option>
+              <option value="英語">英語</option>
+              <option value="理科">理科</option>
+              <option value="社会">社会</option>
+              <option value="情報">情報</option>
+              <option value="その他">その他</option>
+            </select>
+
             <select id="sort-select" class="sort-select" aria-label="並び替え">
               <option value="newest">新しい順</option>
               <option value="due">締切日が近い順</option>
@@ -159,11 +209,11 @@
             <input id="scope-title" type="text" placeholder="例：2学期 期末テスト" maxlength="50" required>
           </div>
           <div class="input-field file-field">
-            <label for="scope-file">範囲表ファイル（画像 / PDF） <span class="badge-required">必須</span></label>
+            <label for="scope-file">範囲表ファイル（画像 / 大容量PDF対応） <span class="badge-required">必須</span></label>
             <input id="scope-file" type="file" accept="image/*,application/pdf" required>
           </div>
         </div>
-        <button type="submit" class="primary-button">アップロード</button>
+        <button type="submit" id="scope-submit-btn" class="primary-button">アップロード</button>
       </form>
 
       <section class="scope-section">

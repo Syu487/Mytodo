@@ -10,6 +10,9 @@ import {
   getFirestore,
   doc,
   setDoc,
+  deleteDoc,
+  collection,
+  getDocs,
   onSnapshot
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
@@ -56,8 +59,7 @@ window.addEventListener('pointerdown', (e) => {
 }, { passive: true });
 
 // =========================================================
-// BGM再生エンジン（4パターン切り替え対応）
-// 停止中のボタン表示：「♪ ON」 / 再生中のボタン表示：「♪ OFF」
+// AudioContext ＆ BGM再生エンジン（4パターン切り替え対応）
 // =========================================================
 const bgmToggleBtn = document.getElementById('bgm-toggle-btn');
 const bgmModeSelect = document.getElementById('bgm-mode-select');
@@ -108,6 +110,14 @@ function playTone(freq, type = 'sine', peakGain = 0.06, duration = 1.4) {
   gain.connect(audioCtx.destination);
   osc.start(now);
   osc.stop(now + duration + 0.05);
+}
+
+async function playPomodoroChime() {
+  await ensureAudioContext();
+  const notes = [523.25, 659.25, 783.99, 1046.50];
+  notes.forEach((freq, idx) => {
+    setTimeout(() => playTone(freq, 'sine', 0.12, 0.9), idx * 180);
+  });
 }
 
 function startAmbientNoise(mode) {
@@ -243,6 +253,70 @@ if (bgmModeSelect) {
 }
 
 // =========================================================
+// ポモドーロタイマー（25分集中 ＋ 5分休憩）
+// =========================================================
+const pomodoroBox = document.querySelector('.pomodoro-box');
+const pomoPhaseBadge = document.getElementById('pomo-phase-badge');
+const pomoTimeEl = document.getElementById('pomo-time');
+const pomoStartBtn = document.getElementById('pomo-start-btn');
+const pomoResetBtn = document.getElementById('pomo-reset-btn');
+
+const WORK_SECONDS = 25 * 60;
+const BREAK_SECONDS = 5 * 60;
+let pomoRemaining = WORK_SECONDS;
+let pomoIsBreak = false;
+let pomoInterval = null;
+
+function renderPomodoro() {
+  const mins = String(Math.floor(pomoRemaining / 60)).padStart(2, '0');
+  const secs = String(pomoRemaining % 60).padStart(2, '0');
+  pomoTimeEl.textContent = `${mins}:${secs}`;
+  pomoPhaseBadge.textContent = pomoIsBreak ? '休憩' : '集中';
+  pomodoroBox.classList.toggle('break-mode', pomoIsBreak);
+  pomoStartBtn.textContent = pomoInterval ? '⏸' : '▶';
+}
+
+function togglePomodoro() {
+  if (pomoInterval) {
+    clearInterval(pomoInterval);
+    pomoInterval = null;
+    renderPomodoro();
+    return;
+  }
+
+  ensureAudioContext();
+  pomoInterval = setInterval(() => {
+    pomoRemaining--;
+    if (pomoRemaining <= 0) {
+      playPomodoroChime();
+      pomoIsBreak = !pomoIsBreak;
+      pomoRemaining = pomoIsBreak ? BREAK_SECONDS : WORK_SECONDS;
+      if (isNotifyEnabled()) {
+        new Notification('ポモドーロタイマー', {
+          body: pomoIsBreak ? '25分お疲れさま！5分間休憩しましょう。' : '休憩終了！次の25分集中を始めましょう。'
+        });
+      }
+    }
+    renderPomodoro();
+  }, 1000);
+  renderPomodoro();
+}
+
+function resetPomodoro() {
+  if (pomoInterval) {
+    clearInterval(pomoInterval);
+    pomoInterval = null;
+  }
+  pomoIsBreak = false;
+  pomoRemaining = WORK_SECONDS;
+  renderPomodoro();
+}
+
+if (pomoStartBtn) pomoStartBtn.addEventListener('click', togglePomodoro);
+if (pomoResetBtn) pomoResetBtn.addEventListener('click', resetPomodoro);
+renderPomodoro();
+
+// =========================================================
 // メインタブ切り替え管理
 // =========================================================
 const mainTabs = document.querySelectorAll('.main-tab');
@@ -275,11 +349,94 @@ function loadLocalData(key, fallback = []) {
 }
 
 // =========================================================
+// 大容量PDF保存用の IndexedDB ヘルパー（数MBのPDFも保存可能）
+// =========================================================
+const IDB_NAME = 'study-todo-files-db';
+const IDB_STORE = 'scopeFiles';
+
+function openFilesDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(IDB_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveFileToIdb(id, dataUrl) {
+  const idb = await openFilesDb();
+  return new Promise((resolve, reject) => {
+    const tx = idb.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(dataUrl, id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function getFileFromIdb(id) {
+  const idb = await openFilesDb();
+  return new Promise((resolve, reject) => {
+    const tx = idb.transaction(IDB_STORE, 'readonly');
+    const req = tx.objectStore(IDB_STORE).get(id);
+    req.onsuccess = () => resolve(req.result || '');
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function deleteFileFromIdb(id) {
+  const idb = await openFilesDb();
+  return new Promise((resolve) => {
+    const tx = idb.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+// クラウドに大容量PDFを分割保存・復元するヘルパー
+const CHUNK_SIZE = 650 * 1024; // 1チャンク約650KB
+
+async function uploadLargeScopeToCloud(uid, scopeItem, dataUrl) {
+  const totalChunks = Math.ceil(dataUrl.length / CHUNK_SIZE);
+  for (let i = 0; i < totalChunks; i++) {
+    const chunk = dataUrl.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    const chunkRef = doc(db, 'users', uid, 'scopeChunks', `${scopeItem.id}_${i}`);
+    await setDoc(chunkRef, { chunk, index: i, scopeId: scopeItem.id });
+  }
+  const metaRef = doc(db, 'users', uid, 'scopeFiles', scopeItem.id);
+  await setDoc(metaRef, {
+    id: scopeItem.id,
+    title: scopeItem.title,
+    type: scopeItem.type,
+    totalChunks
+  });
+}
+
+async function fetchLargeScopeFromCloud(uid, scopeId) {
+  const chunksCol = collection(db, 'users', uid, 'scopeChunks');
+  const snap = await getDocs(chunksCol);
+  const matched = [];
+  snap.forEach((d) => {
+    const data = d.data();
+    if (data.scopeId === scopeId) {
+      matched.push(data);
+    }
+  });
+  if (matched.length === 0) return '';
+  matched.sort((a, b) => a.index - b.index);
+  return matched.map(m => m.chunk).join('');
+}
+
+// =========================================================
 // 状態データ＆クラウド自動同期ヘルパー
 // =========================================================
 const TODO_KEY = 'class-todo-items-v1';
-const SCOPE_KEY = 'class-todo-scopes-v1';
+const SCOPE_META_KEY = 'class-todo-scopes-meta-v2';
+const LEGACY_SCOPE_KEY = 'class-todo-scopes-v1';
 const EXAM_KEY = 'class-todo-exams-v3';
+const COUNTDOWN_KEY = 'class-todo-countdown-v1';
 const NOTIFY_ENABLED_KEY = 'class-todo-notify-enabled-v1';
 const NOTIFIED_LOG_KEY = 'class-todo-notified-log-v1';
 
@@ -308,15 +465,32 @@ function createDefaultExam(name) {
 }
 
 let todos = loadLocalData(TODO_KEY, []);
-let scopes = loadLocalData(SCOPE_KEY, []);
+let scopes = loadLocalData(SCOPE_META_KEY, []);
 let exams = loadLocalData(EXAM_KEY, null);
 if (!Array.isArray(exams) || exams.length === 0) {
   exams = [createDefaultExam('1学期 中間テスト')];
 }
+let countdownData = loadLocalData(COUNTDOWN_KEY, { title: '', date: '' });
 let userProfile = {
   displayName: '',
   avatarUrl: ''
 };
+
+// 旧バージョンの範囲表データがあればIndexedDBへ自動移行
+(async () => {
+  const legacyScopes = loadLocalData(LEGACY_SCOPE_KEY, []);
+  if (Array.isArray(legacyScopes) && legacyScopes.length > 0 && scopes.length === 0) {
+    for (const item of legacyScopes) {
+      if (item.dataUrl) {
+        await saveFileToIdb(item.id, item.dataUrl);
+      }
+      scopes.push({ id: item.id, title: item.title, type: item.type });
+    }
+    localStorage.setItem(SCOPE_META_KEY, JSON.stringify(scopes));
+    localStorage.removeItem(LEGACY_SCOPE_KEY);
+    renderScopes();
+  }
+})();
 
 let activeExamId = exams[0].id;
 let selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
@@ -324,8 +498,13 @@ let saveTimer = null;
 
 function persistAllData() {
   localStorage.setItem(TODO_KEY, JSON.stringify(todos));
-  localStorage.setItem(SCOPE_KEY, JSON.stringify(scopes));
+  localStorage.setItem(SCOPE_META_KEY, JSON.stringify(scopes.map(s => ({
+    id: s.id,
+    title: s.title,
+    type: s.type
+  }))));
   localStorage.setItem(EXAM_KEY, JSON.stringify(exams));
+  localStorage.setItem(COUNTDOWN_KEY, JSON.stringify(countdownData));
 
   if (!currentUser) return;
 
@@ -335,8 +514,9 @@ function persistAllData() {
       const userDocRef = doc(db, 'users', currentUser.uid);
       await setDoc(userDocRef, {
         todos,
-        scopes,
+        scopesMeta: scopes.map(s => ({ id: s.id, title: s.title, type: s.type })),
         exams,
+        countdown: countdownData,
         profile: userProfile,
         updatedAt: new Date().toISOString()
       }, { merge: true });
@@ -347,12 +527,15 @@ function persistAllData() {
 }
 
 // =========================================================
-// 締切計算＆通知機能
-// ・ブラウザ通知：締切1日前（明日）・当日・期限切れのとき
-// ・サイト内バナー：締切1週間前（残り7日以内）・期限切れのとき
+// テスト日カウントダウン機能
 // =========================================================
-const notifyToggleBtn = document.getElementById('notify-toggle-btn');
-const deadlineBanner = document.getElementById('deadline-banner');
+const countdownDisplay = document.getElementById('countdown-display');
+const toggleCountdownEditBtn = document.getElementById('toggle-countdown-edit-btn');
+const countdownEditor = document.getElementById('countdown-editor');
+const countdownTitleInput = document.getElementById('countdown-title-input');
+const countdownDateInput = document.getElementById('countdown-date-input');
+const saveCountdownBtn = document.getElementById('save-countdown-btn');
+const clearCountdownBtn = document.getElementById('clear-countdown-btn');
 
 function getDaysUntilDue(dueDateStr) {
   if (!dueDateStr) return null;
@@ -362,6 +545,72 @@ function getDaysUntilDue(dueDateStr) {
   const dueMidnight = new Date(y, m - 1, d);
   return Math.round((dueMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
 }
+
+function renderCountdown() {
+  if (!countdownDisplay) return;
+  if (!countdownData || !countdownData.date) {
+    countdownDisplay.innerHTML = '📅 次のテスト日を設定するとカウントダウンが表示されます';
+    return;
+  }
+
+  const diff = getDaysUntilDue(countdownData.date);
+  const title = escapeHtml(countdownData.title.trim() || '次のテスト');
+
+  if (diff > 0) {
+    countdownDisplay.innerHTML = `📅 ${title}（${countdownData.date}）まで <span class="countdown-days-highlight">あと ${diff} 日</span>`;
+  } else if (diff === 0) {
+    countdownDisplay.innerHTML = `🔥 本日は <strong>${title}</strong> 当日です！応援しています！`;
+  } else {
+    countdownDisplay.innerHTML = `📅 ${title}（${countdownData.date}）は終了しました（${Math.abs(diff)}日前）`;
+  }
+}
+
+if (toggleCountdownEditBtn) {
+  toggleCountdownEditBtn.addEventListener('click', () => {
+    const isHidden = countdownEditor.style.display === 'none' || countdownEditor.style.display === '';
+    if (isHidden) {
+      countdownTitleInput.value = countdownData.title || '';
+      countdownDateInput.value = countdownData.date || '';
+      countdownEditor.style.display = 'flex';
+    } else {
+      countdownEditor.style.display = 'none';
+    }
+  });
+}
+
+if (saveCountdownBtn) {
+  saveCountdownBtn.addEventListener('click', () => {
+    const date = countdownDateInput.value;
+    if (!date) {
+      alert('テストの日付を選択してください。');
+      return;
+    }
+    countdownData = {
+      title: countdownTitleInput.value.trim() || '次のテスト',
+      date
+    };
+    persistAllData();
+    renderCountdown();
+    countdownEditor.style.display = 'none';
+  });
+}
+
+if (clearCountdownBtn) {
+  clearCountdownBtn.addEventListener('click', () => {
+    countdownData = { title: '', date: '' };
+    persistAllData();
+    renderCountdown();
+    countdownEditor.style.display = 'none';
+  });
+}
+
+renderCountdown();
+
+// =========================================================
+// 締切計算＆通知機能
+// =========================================================
+const notifyToggleBtn = document.getElementById('notify-toggle-btn');
+const deadlineBanner = document.getElementById('deadline-banner');
 
 function getTodayDateString() {
   const now = new Date();
@@ -419,14 +668,14 @@ if (notifyToggleBtn) {
       new Notification('学習＆ToDo管理', {
         body: '締切1日前のリマインダー通知がオンになりました！'
       });
-      checkAndSendTomorrowNotifications(true);
+      checkAndSendTomorrowNotifications();
     } else {
       alert('ブラウザの設定で通知がブロックされています。アドレスバー左の鍵アイコン等から通知を許可してください。');
     }
   });
 }
 
-function checkAndSendTomorrowNotifications(forceTest = false) {
+function checkAndSendTomorrowNotifications() {
   if (!isNotifyEnabled()) return;
 
   const todayStr = getTodayDateString();
@@ -434,7 +683,6 @@ function checkAndSendTomorrowNotifications(forceTest = false) {
   const targets = todos.filter((todo) => {
     if (todo.completed || !todo.dueDate) return false;
     const diff = getDaysUntilDue(todo.dueDate);
-    // 締切1日前（diff === 1）、当日（diff === 0）、期限切れ（diff < 0）を通知対象にする
     return diff !== null && diff <= 1;
   });
 
@@ -465,7 +713,6 @@ function checkAndSendTomorrowNotifications(forceTest = false) {
 function renderDeadlineBanner() {
   if (!deadlineBanner) return;
 
-  // 締切が1週間前（残り7日以内）または期限切れの未完了タスクを抽出
   const upcoming = todos
     .filter((todo) => {
       if (todo.completed || !todo.dueDate) return false;
@@ -497,8 +744,9 @@ function renderDeadlineBanner() {
     const li = document.createElement('li');
     li.className = 'deadline-banner-item';
 
+    const subjPrefix = todo.subject ? `[${todo.subject}] ` : '';
     const nameSpan = document.createElement('span');
-    nameSpan.textContent = `・${todo.text}（${todo.dueDate}）`;
+    nameSpan.textContent = `・${subjPrefix}${todo.text}（${todo.dueDate}）`;
 
     const tag = document.createElement('span');
     if (diff < 0) {
@@ -711,7 +959,15 @@ onAuthStateChanged(auth, (user) => {
           updateProfileUI();
         }
         if (Array.isArray(data.todos)) todos = data.todos;
-        if (Array.isArray(data.scopes)) scopes = data.scopes;
+        if (Array.isArray(data.scopesMeta)) {
+          scopes = data.scopesMeta;
+          localStorage.setItem(SCOPE_META_KEY, JSON.stringify(scopes));
+        }
+        if (data.countdown) {
+          countdownData = data.countdown;
+          localStorage.setItem(COUNTDOWN_KEY, JSON.stringify(countdownData));
+          renderCountdown();
+        }
         if (Array.isArray(data.exams) && data.exams.length > 0) {
           exams = data.exams;
           if (!exams.some(e => e.id === activeExamId)) {
@@ -731,21 +987,24 @@ onAuthStateChanged(auth, (user) => {
 });
 
 // =========================================================
-// タブ1：ToDoリスト機能
+// タブ1：ToDoリスト機能（教科タグ・絞り込み対応）
 // =========================================================
 const todoForm = document.getElementById('todo-form');
 const todoInput = document.getElementById('todo-input');
+const subjectInput = document.getElementById('todo-subject');
 const priorityInput = document.getElementById('todo-priority');
 const dateInput = document.getElementById('todo-date');
 const todoList = document.getElementById('todo-list');
 const emptyMessage = document.getElementById('empty-message');
 const taskCount = document.getElementById('task-count');
 const navTodoBadge = document.getElementById('nav-todo-badge');
+const subjectFilterSelect = document.getElementById('subject-filter-select');
 const sortSelect = document.getElementById('sort-select');
 const filterButtons = document.querySelectorAll('.filter-btn');
 const clearCompletedBtn = document.getElementById('clear-completed-btn');
 
 let currentFilter = 'all';
+let currentSubjectFilter = 'all';
 let currentSort = 'newest';
 const PRIORITY_LABELS = { high: '高', medium: '中', low: '低' };
 const PRIORITY_WEIGHT = { high: 3, medium: 2, low: 1 };
@@ -760,12 +1019,14 @@ todoForm.addEventListener('submit', (e) => {
   todos.unshift({
     id: crypto.randomUUID(),
     text,
+    subject: subjectInput.value || '',
     priority: priorityInput.value || 'medium',
     dueDate: dateInput.value || '',
     completed: false
   });
 
   todoInput.value = '';
+  subjectInput.value = '';
   priorityInput.value = 'medium';
   dateInput.value = '';
   persistAllData();
@@ -781,6 +1042,13 @@ filterButtons.forEach((btn) => {
     renderTodos();
   });
 });
+
+if (subjectFilterSelect) {
+  subjectFilterSelect.addEventListener('change', () => {
+    currentSubjectFilter = subjectFilterSelect.value;
+    renderTodos();
+  });
+}
 
 sortSelect.addEventListener('change', () => {
   currentSort = sortSelect.value;
@@ -839,8 +1107,9 @@ function renderTodos() {
   clearCompletedBtn.hidden = completedCount === 0;
 
   let displayTodos = todos.filter((todo) => {
-    if (currentFilter === 'active') return !todo.completed;
-    if (currentFilter === 'completed') return todo.completed;
+    if (currentFilter === 'active' && todo.completed) return false;
+    if (currentFilter === 'completed' && !todo.completed) return false;
+    if (currentSubjectFilter !== 'all' && (todo.subject || '') !== currentSubjectFilter) return false;
     return true;
   });
 
@@ -874,6 +1143,15 @@ function renderTodos() {
     const badge = document.createElement('span');
     badge.className = `priority-badge priority-${priorityKey}`;
     badge.textContent = PRIORITY_LABELS[priorityKey];
+
+    item.append(check, badge);
+
+    if (todo.subject) {
+      const subjTag = document.createElement('span');
+      subjTag.className = 'subject-tag';
+      subjTag.textContent = todo.subject;
+      item.append(subjTag);
+    }
 
     const content = document.createElement('div');
     content.className = 'todo-content';
@@ -923,25 +1201,26 @@ function renderTodos() {
     });
 
     actions.append(editButton, deleteButton);
-    item.append(check, badge, content, actions);
+    item.append(content, actions);
     todoList.append(item);
   }
 
   emptyMessage.hidden = displayTodos.length > 0;
 }
 
-// 1時間ごとに日付跨ぎをチェックして通知・バナーを自動更新
 setInterval(() => {
+  renderCountdown();
   renderDeadlineBanner();
   checkAndSendTomorrowNotifications();
 }, 60 * 60 * 1000);
 
 // =========================================================
-// タブ2：テスト範囲表アップロード＆表示
+// タブ2：テスト範囲表アップロード＆表示（大容量PDF対応）
 // =========================================================
 const scopeForm = document.getElementById('scope-form');
 const scopeTitleInput = document.getElementById('scope-title');
 const scopeFileInput = document.getElementById('scope-file');
+const scopeSubmitBtn = document.getElementById('scope-submit-btn');
 const scopeSelect = document.getElementById('scope-select');
 const scopeViewer = document.getElementById('scope-viewer');
 
@@ -954,7 +1233,7 @@ function compressImage(file) {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const maxWidth = 900;
+        const maxWidth = 1200;
         let width = img.width;
         let height = img.height;
 
@@ -966,7 +1245,7 @@ function compressImage(file) {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.65));
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
       };
       img.onerror = reject;
       img.src = e.target.result;
@@ -982,18 +1261,22 @@ scopeForm.addEventListener('submit', async (e) => {
   const file = scopeFileInput.files[0];
   if (!title || !file) return;
 
+  scopeSubmitBtn.disabled = true;
+  scopeSubmitBtn.textContent = '保存中...';
+
   try {
     let dataUrl = '';
     const isPdf = file.type === 'application/pdf';
 
     if (isPdf) {
-      if (file.size > 500 * 1024) {
-        alert('クラウド同期対応のため、PDFは500KB以下のものを選んでください（画像なら自動圧縮されます）。');
+      if (file.size > 15 * 1024 * 1024) {
+        alert('PDFファイルは15MB以下のものを選んでください。');
         return;
       }
-      dataUrl = await new Promise((resolve) => {
+      dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
         reader.readAsDataURL(file);
       });
     } else {
@@ -1003,9 +1286,16 @@ scopeForm.addEventListener('submit', async (e) => {
     const newScope = {
       id: crypto.randomUUID(),
       title,
-      type: isPdf ? 'pdf' : 'image',
-      dataUrl
+      type: isPdf ? 'pdf' : 'image'
     };
+
+    // 大容量ファイル本体をブラウザのIndexedDBへ保存
+    await saveFileToIdb(newScope.id, dataUrl);
+
+    // ログイン中はクラウドへも分割アップロード
+    if (currentUser) {
+      await uploadLargeScopeToCloud(currentUser.uid, newScope, dataUrl);
+    }
 
     scopes.unshift(newScope);
     selectedScopeId = newScope.id;
@@ -1013,9 +1303,13 @@ scopeForm.addEventListener('submit', async (e) => {
 
     scopeTitleInput.value = '';
     scopeFileInput.value = '';
-    renderScopes();
-  } catch {
-    alert('ファイルの読み込みに失敗しました。');
+    await renderScopes();
+  } catch (err) {
+    console.error(err);
+    alert('ファイルの保存に失敗しました。容量が大きすぎる可能性があります。');
+  } finally {
+    scopeSubmitBtn.disabled = false;
+    scopeSubmitBtn.textContent = 'アップロード';
   }
 });
 
@@ -1024,7 +1318,7 @@ scopeSelect.addEventListener('change', () => {
   renderScopes();
 });
 
-function renderScopes() {
+async function renderScopes() {
   scopeSelect.replaceChildren();
   scopeViewer.replaceChildren();
 
@@ -1060,8 +1354,14 @@ function renderScopes() {
   delBtn.type = 'button';
   delBtn.className = 'delete-button';
   delBtn.textContent = 'この範囲表を削除';
-  delBtn.addEventListener('click', () => {
+  delBtn.addEventListener('click', async () => {
     if (confirm(`「${current.title}」を削除しますか？`)) {
+      await deleteFileFromIdb(current.id);
+      if (currentUser) {
+        try {
+          await deleteDoc(doc(db, 'users', currentUser.uid, 'scopeFiles', current.id));
+        } catch {}
+      }
       scopes = scopes.filter(s => s.id !== current.id);
       selectedScopeId = scopes.length > 0 ? scopes[0].id : '';
       persistAllData();
@@ -1072,16 +1372,39 @@ function renderScopes() {
   header.append(titleEl, delBtn);
   scopeViewer.append(header);
 
+  // 本体データをIndexedDBから取得（別端末の場合はクラウドから復元）
+  let dataUrl = await getFileFromIdb(current.id);
+  if (!dataUrl && currentUser) {
+    const loadingMsg = document.createElement('p');
+    loadingMsg.className = 'empty-message';
+    loadingMsg.textContent = 'クラウドから範囲表データを読み込んでいます...';
+    scopeViewer.append(loadingMsg);
+
+    dataUrl = await fetchLargeScopeFromCloud(currentUser.uid, current.id);
+    loadingMsg.remove();
+    if (dataUrl) {
+      await saveFileToIdb(current.id, dataUrl);
+    }
+  }
+
+  if (!dataUrl) {
+    const errP = document.createElement('p');
+    errP.className = 'empty-message';
+    errP.textContent = 'ファイルデータが見つかりませんでした。再度アップロードしてください。';
+    scopeViewer.append(errP);
+    return;
+  }
+
   if (current.type === 'pdf') {
     const iframe = document.createElement('iframe');
     iframe.className = 'scope-pdf';
-    iframe.src = current.dataUrl;
+    iframe.src = dataUrl;
     iframe.title = current.title;
     scopeViewer.append(iframe);
   } else {
     const img = document.createElement('img');
     img.className = 'scope-image';
-    img.src = current.dataUrl;
+    img.src = dataUrl;
     img.alt = current.title;
     scopeViewer.append(img);
   }
